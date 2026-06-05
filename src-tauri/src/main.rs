@@ -10,6 +10,7 @@ mod settings;
 mod state;
 mod types;
 mod commands;
+mod db;
 
 use tauri::Manager;
 use tracing::{info, error};
