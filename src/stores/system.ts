@@ -57,27 +57,10 @@ export const useSystemStore = defineStore(
       loading.value = true;
       error.value = null;
       
-      console.log('Starting system initialization...');
-      console.log('DEBUG: isTauri (static) =', isTauri);
-      console.log('DEBUG: checkIsTauri (runtime) =', checkIsTauri());
-      console.log('DEBUG: invoke function available =', !!invoke);
-      
-      // Enhanced Tauri environment debugging
-      if (typeof window !== 'undefined') {
-        console.log('DEBUG: Window globals:', {
-          __TAURI__: '__TAURI__' in window,
-          __TAURI_INTERNALS__: '__TAURI_INTERNALS__' in window,
-          __TAURI_METADATA__: '__TAURI_METADATA__' in window,
-          protocol: window.location.protocol,
-          userAgent: navigator.userAgent
-        });
-      }
-      
       try {
         // Load settings from Tauri backend (non-blocking)
         try {
           await loadSettings();
-          console.log('Settings loaded successfully');
         } catch (settingsErr) {
           console.warn('Failed to load settings, using defaults:', settingsErr);
           // Use default settings if loading fails
@@ -97,7 +80,6 @@ export const useSystemStore = defineStore(
         if (settings.value.autoStartServer) {
           try {
             await startServer();
-            console.log('Server started successfully');
           } catch (serverErr) {
             console.warn('Failed to start server during initialization:', serverErr);
             // Don't throw - let the UI render and user can start manually
@@ -111,7 +93,6 @@ export const useSystemStore = defineStore(
         await updateStatus();
         
         initialized.value = true;
-        console.log('System initialization completed successfully');
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to initialize system";
         console.error("System initialization failed:", err);
@@ -130,12 +111,9 @@ export const useSystemStore = defineStore(
       error.value = null;
       
       const runtimeIsTauri = checkIsTauri();
-      console.log(`DEBUG loadSettings: isTauri (static) = ${isTauri}, checkIsTauri (runtime) = ${runtimeIsTauri}, invoke = ${typeof invoke}`);
       
       // Check if we're in Tauri environment using runtime detection
       if (!runtimeIsTauri) {
-        console.log('Not in Tauri environment, using default settings');
-        console.log('DEBUG: Falling back to mock mode - runtime check:', runtimeIsTauri, 'invoke:', typeof invoke);
         settings.value = {
           serverPort: 9847,
           enableLogging: true,
@@ -153,7 +131,6 @@ export const useSystemStore = defineStore(
       try {
         const loadedSettings = await invoke<AppSettings>("get_settings");
         settings.value = loadedSettings;
-        console.log('Settings loaded from backend:', loadedSettings);
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to load settings";
         console.error("Failed to load settings:", err);
@@ -230,14 +207,11 @@ export const useSystemStore = defineStore(
           console.warn('Status check shows server offline, but start command succeeded. Server may still be initializing.');
           // Don't throw error - let the periodic status monitoring detect when it's ready
         }
-        
-        console.log('HTTP server started successfully on port', settings.value.serverPort);
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Failed to start server";
         
         // Handle "Server is already running" as success case
         if (errorMessage.includes('Server is already running') || errorMessage.includes('already running')) {
-          console.log('Server is already running - this is expected');
           await updateStatus(); // Update status to reflect running server
           return; // Exit successfully
         }
@@ -289,8 +263,6 @@ export const useSystemStore = defineStore(
         // Update status to reflect server stopped
         status.value.serverRunning = false;
         status.value.activeConnections = 0;
-        
-        console.log('HTTP server stopped successfully');
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Failed to stop server";
         error.value = errorMessage;
@@ -321,17 +293,11 @@ export const useSystemStore = defineStore(
      */
     async function updateStatus(): Promise<void> {
       const runtimeIsTauri = checkIsTauri();
-      console.log(`DEBUG updateStatus: isTauri (static) = ${isTauri}, checkIsTauri (runtime) = ${runtimeIsTauri}, invoke = ${typeof invoke}`);
-      console.log('DEBUG updateStatus: window.__TAURI_INTERNALS__ =', typeof window !== 'undefined' ? '__TAURI_INTERNALS__' in window : 'window undefined');
-      console.log('DEBUG updateStatus: window.__TAURI__ =', typeof window !== 'undefined' ? '__TAURI__' in window : 'window undefined');
-      console.log('DEBUG updateStatus: protocol =', typeof window !== 'undefined' ? window.location.protocol : 'window undefined');
       
       // Force Tauri detection if invoke function is available and working
       const forceIsTauri = typeof invoke === 'function';
-      console.log('DEBUG updateStatus: forceIsTauri based on invoke function =', forceIsTauri);
       
       if (!runtimeIsTauri && !forceIsTauri) {
-        console.log('DEBUG: updateStatus falling back to mock mode');
         // Mock status update in development mode
         status.value = {
           ...status.value,
@@ -345,14 +311,10 @@ export const useSystemStore = defineStore(
       }
       
       try {
-        console.log('DEBUG: Attempting to call get_system_status via Tauri invoke');
         const newStatus = await invoke<SystemStatus>("get_system_status");
-        console.log('DEBUG: get_system_status response:', newStatus);
         status.value = { ...status.value, ...newStatus };
-        console.log('DEBUG: Status updated successfully, serverRunning:', status.value.serverRunning);
       } catch (err) {
         console.warn("Failed to update system status:", err);
-        console.error('DEBUG: Full error details:', err);
       }
     }
 

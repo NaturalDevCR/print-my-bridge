@@ -29,15 +29,6 @@ export const isTauri = (() => {
   const hasTauriMetadata = '__TAURI_METADATA__' in window;
   const isTauriApp = window.location.protocol === 'tauri:';
   
-  console.log('DEBUG Tauri Detection:', {
-    hasTauriInternals,
-    hasTauriGlobal,
-    hasTauriMetadata,
-    isTauriApp,
-    protocol: window.location.protocol,
-    userAgent: navigator.userAgent.includes('Tauri')
-  });
-  
   return hasTauriInternals || hasTauriGlobal || hasTauriMetadata || isTauriApp;
 })();
 

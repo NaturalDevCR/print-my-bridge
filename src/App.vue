@@ -13,43 +13,9 @@ const sidebarOpen = ref(false);
  */
 onMounted(async () => {
   try {
-    console.log('App.vue: Starting system initialization...');
-    
-    // Debug Tauri detection
-    console.log('=== TAURI DEBUG INFO ===');
-    console.log('window.__TAURI__ exists:', typeof window !== 'undefined' && '__TAURI__' in window);
-    console.log('window.__TAURI__ value:', typeof window !== 'undefined' ? window.__TAURI__ : 'window undefined');
-    
-    // Test Tauri invoke function
-    try {
-      console.log('Attempting to import Tauri API...');
-      const { invoke } = await import('@tauri-apps/api/core');
-      console.log('invoke function imported successfully:', !!invoke);
-      console.log('invoke function type:', typeof invoke);
-      
-      // Try to call a simple Tauri command
-      console.log('Attempting to call get_system_status...');
-      const testResult = await invoke('get_system_status');
-      console.log('Tauri command test successful:', testResult);
-    } catch (invokeError) {
-      console.error('Tauri invoke test failed:', invokeError);
-      console.error('Error details:', invokeError instanceof Error ? invokeError.message : String(invokeError));
-      console.error('Error stack:', invokeError instanceof Error ? invokeError.stack : 'No stack available');
-    }
-    
-    // Also test window.__TAURI__ directly
-    if (typeof window !== 'undefined') {
-      console.log('window.__TAURI__ keys:', window.__TAURI__ ? Object.keys(window.__TAURI__) : 'not available');
-      if (window.__TAURI__ && window.__TAURI__.core) {
-        console.log('window.__TAURI__.core keys:', Object.keys(window.__TAURI__.core));
-      }
-    }
-    
     await systemStore.initializeSystem();
-    console.log('App.vue: System initialization completed');
   } catch (error) {
-    console.error('App.vue: System initialization failed, but UI will still render:', error);
-    // Don't throw - let the UI render anyway
+    console.error('System initialization failed; UI will still render:', error);
   }
 });
 
