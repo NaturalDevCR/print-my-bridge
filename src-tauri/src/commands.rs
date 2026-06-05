@@ -11,6 +11,11 @@ use std::collections::HashMap;
 use tauri::State;
 use tracing::{error, info};
 
+/// Un token sobrevive a reset_to_defaults si concede permiso admin.
+fn token_survives_reset(token: &Token) -> bool {
+    token.permissions.iter().any(|p| p == "admin")
+}
+
 // System Commands
 
 /// Get system status
@@ -580,7 +585,7 @@ pub async fn reset_to_defaults(state: State<'_, AppState>) -> Result<(), String>
         .await
         .map_err(|e| e.to_string())?;
     for token in tokens {
-        if token.name != "admin" {
+        if !token_survives_reset(&token) {
             auth::delete_token(token.id, &state)
                 .await
                 .map_err(|e| e.to_string())?;
@@ -595,4 +600,31 @@ pub async fn reset_to_defaults(state: State<'_, AppState>) -> Result<(), String>
 
     info!("Application reset to defaults");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::types::Token;
+    use chrono::Utc;
+
+    fn token_with(name: &str, perms: &[&str]) -> Token {
+        Token {
+            id: "t".into(),
+            name: name.into(),
+            token: None,
+            token_hash: "h".into(),
+            permissions: perms.iter().map(|s| s.to_string()).collect(),
+            created_at: Utc::now(),
+            expires_at: None,
+            is_active: true,
+        }
+    }
+
+    #[test]
+    fn admin_token_survives_reset_regardless_of_name() {
+        let admin = token_with("Default Admin Token", &["admin", "print"]);
+        let normal = token_with("Web App", &["print"]);
+        assert!(super::token_survives_reset(&admin));
+        assert!(!super::token_survives_reset(&normal));
+    }
 }
