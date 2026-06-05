@@ -25,6 +25,7 @@ impl Db {
     }
 
     /// DB en memoria (para tests).
+    #[cfg(test)]
     pub fn open_in_memory() -> rusqlite::Result<Self> {
         let conn = Connection::open_in_memory()?;
         Self::from_conn(conn)

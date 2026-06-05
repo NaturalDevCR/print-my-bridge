@@ -99,7 +99,7 @@ pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
     state.set_server_running(true);
 
     // Verify the status was set correctly
-    let status = state.get_system_status_sync();
+    let status = state.get_system_status_sync()?;
     info!(
         "Server status after setting running: server_running={}, server_port={}, uptime={}",
         status.server_running, status.server_port, status.uptime
@@ -151,13 +151,11 @@ async fn auth_middleware(
 
     // Find token_id by hashing the token
     let token_hash = AppState::hash_token(auth_header);
-    let token_id = {
-        let tokens = state.tokens.read();
-        tokens
-            .values()
-            .find(|t| t.token_hash == token_hash)
-            .map(|t| t.id.clone())
-    };
+    let token_id = state
+        .db
+        .find_token_by_hash(&token_hash)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map(|t| t.id);
 
     // Check permissions based on endpoint
     let required_permission = if path.starts_with("/api/print") {
@@ -342,17 +340,20 @@ async fn get_job_status_handler(
     State(state): State<AppState>,
     Path(job_id): Path<String>,
 ) -> Result<Json<ApiResponse<JobStatusResponse>>, StatusCode> {
-    let jobs = state.jobs.read();
+    let job = state
+        .db
+        .get_job(&job_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    match jobs.get(&job_id) {
+    match job {
         Some(job) => {
             let response = JobStatusResponse {
-                job_id: job.id.clone(),
+                job_id: job.id,
                 status: format!("{:?}", job.status).to_lowercase(),
                 progress: job.progress,
                 created_at: job.created_at,
                 completed_at: job.completed_at,
-                error_message: job.error_message.clone(),
+                error_message: job.error_message,
             };
             Ok(Json(ApiResponse::success(response)))
         }

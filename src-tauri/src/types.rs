@@ -308,6 +308,9 @@ pub enum AppError {
     
     #[error("Serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
+
+    #[error("Database error: {0}")]
+    Db(#[from] rusqlite::Error),
     
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),

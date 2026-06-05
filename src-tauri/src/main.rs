@@ -6,7 +6,6 @@ mod auth;
 mod cors;
 mod jobs;
 mod printers;
-mod settings;
 mod state;
 mod types;
 mod commands;
@@ -29,7 +28,12 @@ async fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let app_state = AppState::new();
+            let data_dir = dirs::data_dir()
+                .expect("no data dir")
+                .join("print-my-bridge");
+            std::fs::create_dir_all(&data_dir).expect("create data dir");
+            let db = db::Db::open(&data_dir.join("printbridge.db")).expect("open db");
+            let app_state = AppState::new(db).expect("initialize app state");
             app.manage(app_state.clone());
             
             info!("Application state initialized");
@@ -37,13 +41,19 @@ async fn main() {
             // Start HTTP server automatically
             let state_clone = app_state.clone();
             tokio::spawn(async move {
-                let settings = state_clone.get_settings().await;
-                match api::start_server(settings.server_port, state_clone).await {
-                    Ok(()) => {
-                        info!("HTTP server started automatically on port {}", settings.server_port);
+                match state_clone.get_settings().await {
+                    Ok(settings) => {
+                        match api::start_server(settings.server_port, state_clone).await {
+                            Ok(()) => {
+                                info!("HTTP server started automatically on port {}", settings.server_port);
+                            }
+                            Err(e) => {
+                                error!("Failed to start HTTP server automatically: {}", e);
+                            }
+                        }
                     }
                     Err(e) => {
-                        error!("Failed to start HTTP server automatically: {}", e);
+                        error!("Failed to load settings for HTTP server startup: {}", e);
                     }
                 }
             });

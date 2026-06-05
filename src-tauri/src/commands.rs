@@ -30,7 +30,7 @@ pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatu
 /// Get application settings
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
-    Ok(state.get_settings().await)
+    state.get_settings().await.map_err(|e| e.to_string())
 }
 
 /// Update application settings
@@ -48,7 +48,7 @@ pub async fn update_settings(
 /// Start HTTP server
 #[tauri::command]
 pub async fn start_server(state: State<'_, AppState>) -> Result<(), String> {
-    let settings = state.get_settings().await;
+    let settings = state.get_settings().await.map_err(|e| e.to_string())?;
 
     match api::start_server(settings.server_port, state.inner().clone()).await {
         Ok(()) => {
@@ -80,7 +80,7 @@ pub async fn restart_server(state: State<'_, AppState>) -> Result<(), String> {
     tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
 
     // Start new server
-    let settings = state.get_settings().await;
+    let settings = state.get_settings().await.map_err(|e| e.to_string())?;
     match api::start_server(settings.server_port, state.inner().clone()).await {
         Ok(()) => {
             info!("HTTP server restarted on port {}", settings.server_port);
@@ -516,7 +516,7 @@ pub async fn cleanup_unused_cors_domains(
 /// Export application configuration
 #[tauri::command]
 pub async fn export_config(state: State<'_, AppState>) -> Result<String, String> {
-    let settings = state.get_settings().await;
+    let settings = state.get_settings().await.map_err(|e| e.to_string())?;
     let tokens = auth::get_all_tokens(&state)
         .await
         .map_err(|e| e.to_string())?;
@@ -593,9 +593,9 @@ pub async fn reset_to_defaults(state: State<'_, AppState>) -> Result<(), String>
     }
 
     // Clear all jobs
-    {
-        let mut jobs = state.jobs.write();
-        jobs.clear();
+    let jobs = state.db.list_jobs().map_err(|e| e.to_string())?;
+    for job in jobs {
+        state.db.delete_job(&job.id).map_err(|e| e.to_string())?;
     }
 
     info!("Application reset to defaults");

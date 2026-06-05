@@ -3,6 +3,7 @@
 use crate::db::Db;
 use chrono::{DateTime, Utc};
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuditEntry {
     pub id: i64,
@@ -13,6 +14,7 @@ pub struct AuditEntry {
 }
 
 impl Db {
+    #[allow(dead_code)]
     pub fn append_audit(
         &self,
         actor: &str,
@@ -28,6 +30,7 @@ impl Db {
         })
     }
 
+    #[allow(dead_code)]
     pub fn list_audit(&self, limit: u32) -> rusqlite::Result<Vec<AuditEntry>> {
         self.with(|c| {
             let mut stmt = c.prepare(

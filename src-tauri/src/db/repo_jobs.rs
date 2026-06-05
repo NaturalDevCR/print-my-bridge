@@ -106,6 +106,7 @@ impl Db {
         self.with(|c| c.execute("DELETE FROM jobs WHERE id=?1", rusqlite::params![id]))
     }
 
+    #[allow(dead_code)]
     pub fn get_document_ref(&self, id: &str) -> rusqlite::Result<Option<String>> {
         self.with(|c| {
             c.query_row(
