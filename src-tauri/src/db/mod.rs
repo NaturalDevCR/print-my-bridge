@@ -51,6 +51,8 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::{AppSettings, CorsDomain};
+    use chrono::Utc;
 
     #[test]
     fn migrations_apply_and_set_version() {
@@ -59,5 +61,48 @@ mod tests {
             .with(|c| c.query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0)))
             .unwrap();
         assert!(v >= 1);
+    }
+
+    #[test]
+    fn sqlite_file_persists_settings_and_domains_after_reopen() {
+        let dir = std::env::temp_dir().join(format!(
+            "print-my-bridge-db-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("printbridge.db");
+
+        {
+            let db = Db::open(&path).unwrap();
+            let settings = AppSettings {
+                server_port: 9100,
+                ..AppSettings::default()
+            };
+            db.save_settings(&settings).unwrap();
+            db.insert_domain(&CorsDomain {
+                id: "cors-1".into(),
+                domain: "example.com".into(),
+                description: Some("Persisted".into()),
+                is_active: true,
+                created_at: Utc::now(),
+                last_used: None,
+            })
+            .unwrap();
+        }
+
+        {
+            let db = Db::open(&path).unwrap();
+            assert_eq!(db.get_settings().unwrap().server_port, 9100);
+            assert_eq!(
+                db.find_domain_by_name("example.com")
+                    .unwrap()
+                    .unwrap()
+                    .description
+                    .as_deref(),
+                Some("Persisted")
+            );
+        }
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
