@@ -23,6 +23,7 @@ defineEmits<{
 
 const route = useRoute();
 const router = useRouter();
+const version = __APP_VERSION__;
 
 /**
  * Navigation items configuration
@@ -138,7 +139,7 @@ function navigateTo(path: string) {
     <!-- Footer -->
     <div class="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-200">
       <div class="text-xs text-gray-500 text-center">
-        <p>Print My Bridge v1.0.0</p>
+        <p>Print My Bridge v{{ version }}</p>
         <p class="mt-1">Cross-platform printing solution</p>
       </div>
     </div>

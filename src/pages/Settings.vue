@@ -12,6 +12,7 @@ import { useSystemStore } from "../stores/system";
 import type { AppSettings } from "../types";
 
 const systemStore = useSystemStore();
+const version = __APP_VERSION__;
 
 const loading = ref(false);
 const saving = ref(false);
@@ -434,7 +435,7 @@ onMounted(() => {
         <dl class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
           <div>
             <dt class="font-medium text-gray-900">Application Version:</dt>
-            <dd class="text-gray-600">1.0.0</dd>
+            <dd class="text-gray-600">{{ version }}</dd>
           </div>
           <div>
             <dt class="font-medium text-gray-900">Server Status:</dt>
