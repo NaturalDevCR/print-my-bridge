@@ -264,6 +264,17 @@ async fn get_printers_handler(
     Ok(Json(ApiResponse::success(response)))
 }
 
+/// Mapea el string `document_type` de la API al enum interno.
+fn parse_document_type(s: &str) -> Option<DocumentType> {
+    match s {
+        "pdf" => Some(DocumentType::Pdf),
+        "html" => Some(DocumentType::Html),
+        "image" => Some(DocumentType::Image),
+        "text" => Some(DocumentType::Text),
+        _ => None,
+    }
+}
+
 /// Create print job handler
 async fn create_print_job_handler(
     State(state): State<AppState>,
@@ -283,12 +294,8 @@ async fn create_print_job_handler(
     let payload: ApiPrintRequest =
         serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
     // Convert API request to internal format
-    let document_type = match payload.document_type.as_str() {
-        "pdf" => DocumentType::Pdf,
-        "html" => DocumentType::Html,
-        "image" => DocumentType::Image,
-        _ => return Err(StatusCode::BAD_REQUEST),
-    };
+    let document_type =
+        parse_document_type(&payload.document_type).ok_or(StatusCode::BAD_REQUEST)?;
 
     let print_request = PrintRequest {
         printer_id: payload.printer_id,
@@ -367,5 +374,19 @@ async fn cancel_job_handler(
             warn!("Failed to cancel job: {}", e);
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::types::DocumentType;
+
+    #[test]
+    fn parses_all_supported_document_types() {
+        assert!(matches!(super::parse_document_type("pdf"), Some(DocumentType::Pdf)));
+        assert!(matches!(super::parse_document_type("html"), Some(DocumentType::Html)));
+        assert!(matches!(super::parse_document_type("image"), Some(DocumentType::Image)));
+        assert!(matches!(super::parse_document_type("text"), Some(DocumentType::Text)));
+        assert!(super::parse_document_type("bogus").is_none());
     }
 }
