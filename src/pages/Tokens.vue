@@ -374,7 +374,7 @@ onMounted(async () => {
 
     <!-- Create Token Modal -->
     <div v-if="showCreateModal" class="fixed inset-0 z-50">
-      <div class="absolute inset-0 bg-gray-500 bg-opacity-75" @click="closeCreateModal"></div>
+      <div class="absolute inset-0 bg-gray-500/75" @click="closeCreateModal"></div>
       <div class="relative z-50 flex items-center justify-center min-h-screen p-4">
         <div
           class="bg-white rounded-lg text-left overflow-hidden shadow-xl sm:max-w-lg w-full"
@@ -480,7 +480,7 @@ onMounted(async () => {
 
     <!-- Token Display Modal -->
     <div v-if="showTokenModal && newlyCreatedToken" class="fixed inset-0 z-50">
-      <div class="absolute inset-0 bg-gray-500 bg-opacity-75" @click="showTokenModal = false; newlyCreatedToken = null"></div>
+      <div class="absolute inset-0 bg-gray-500/75" @click="showTokenModal = false; newlyCreatedToken = null"></div>
       <div class="relative z-50 flex items-center justify-center min-h-screen p-4">
         <div
           class="bg-white rounded-lg text-left overflow-hidden shadow-xl sm:max-w-lg w-full"

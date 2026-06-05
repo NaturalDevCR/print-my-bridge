@@ -75,7 +75,7 @@ function navigateTo(path: string) {
     class="fixed inset-0 z-40 lg:hidden"
     @click="$emit('toggle')"
   >
-    <div class="fixed inset-0 bg-gray-600 bg-opacity-75"></div>
+    <div class="fixed inset-0 bg-gray-600/75"></div>
   </div>
 
   <!-- Sidebar -->

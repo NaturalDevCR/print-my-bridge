@@ -199,7 +199,7 @@
     </div>
 
     <!-- Create Job Modal -->
-    <div v-if="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50 p-4">
+    <div v-if="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4">
       <div class="w-full max-w-lg rounded-lg bg-white shadow-xl">
         <form @submit.prevent="createJob">
           <div class="border-b border-gray-200 px-6 py-4">
