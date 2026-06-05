@@ -24,6 +24,7 @@ const pageTitle = computed(() => {
   const titles: Record<string, string> = {
     "/": "Dashboard",
     "/printers": "Printer Management",
+    "/jobs": "Print Jobs",
     "/tokens": "API Tokens",
     "/cors": "CORS Configuration",
     "/docs": "API Documentation",
