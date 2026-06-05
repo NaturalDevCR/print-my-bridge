@@ -12,7 +12,6 @@ import {
 } from "@heroicons/vue/24/outline";
 import { useTokenStore } from "../stores/tokens";
 import type { Token } from "../types";
-// Using native Date instead of atemporal
 
 const tokenStore = useTokenStore();
 

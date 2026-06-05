@@ -12,7 +12,6 @@ import {
 } from "@heroicons/vue/24/outline";
 import { useCorsStore } from "../stores/cors";
 import type { CorsDomain } from "../types";
-// Using native Date instead of atemporal
 
 const corsStore = useCorsStore();
 

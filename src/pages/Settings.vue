@@ -10,7 +10,6 @@ import {
 } from "@heroicons/vue/24/outline";
 import { useSystemStore } from "../stores/system";
 import type { AppSettings } from "../types";
-// Using native Date instead of atemporal
 
 const systemStore = useSystemStore();
 
