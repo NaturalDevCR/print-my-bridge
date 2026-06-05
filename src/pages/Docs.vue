@@ -89,7 +89,7 @@ const apiEndpoints = [
     requestBody: {
       printer_id: 'string (optional) - Target printer ID, uses default if not specified',
       document: 'string (required) - Base64 encoded document or URL',
-      document_type: 'string (required) - Document type: pdf, html, image',
+      document_type: 'string (required) - Document type: pdf, html, image, text',
       options: 'object (optional) - Print options'
     },
     response: {
