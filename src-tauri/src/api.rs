@@ -1,0 +1,371 @@
+//! HTTP API server implementation using Axum
+
+use crate::state::AppState;
+use crate::types::*;
+use axum::{
+    extract::{Path, State},
+    http::{HeaderMap, Method, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Json, Response},
+    routing::{delete, get, post},
+    Router,
+};
+use serde_json::json;
+use std::net::SocketAddr;
+use tokio::net::TcpListener;
+use tower::ServiceBuilder;
+use tower_http::cors::{Any, CorsLayer};
+use tracing::{error, info, warn};
+
+/// Start the HTTP API server
+pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
+    // Check if server is already running
+    {
+        let handle = state.server_handle.read().await;
+        if handle.is_some() {
+            return Err(AppError::Server("Server is already running".to_string()));
+        }
+    }
+
+    // Create CORS layer with dynamic origin validation
+    let cors_state = state.clone();
+    let cors = CorsLayer::new()
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+        .allow_headers(Any)
+        .allow_origin(tower_http::cors::AllowOrigin::predicate(
+            move |origin: &axum::http::HeaderValue, _parts: &axum::http::request::Parts| {
+                // Allow localhost for development
+                if let Ok(origin_str) = origin.to_str() {
+                    if origin_str.contains("localhost") || origin_str.contains("127.0.0.1") {
+                        return true;
+                    }
+                    // Check against configured CORS domains
+                    return cors_state.is_origin_allowed(origin_str);
+                }
+                false
+            },
+        ));
+
+    // Build the router
+    let app = Router::new()
+        // Authentication endpoints
+        .route("/api/auth/validate", post(validate_token_handler))
+        // Printer endpoints
+        .route("/api/printers", get(get_printers_handler))
+        // Print job endpoints
+        .route("/api/print", post(create_print_job_handler))
+        .route("/api/jobs/{job_id}", get(get_job_status_handler))
+        .route("/api/jobs/{job_id}", delete(cancel_job_handler))
+        // Health check
+        .route("/health", get(health_check_handler))
+        // Add middleware
+        .layer(
+            ServiceBuilder::new()
+                .layer(cors)
+                .layer(middleware::from_fn_with_state(
+                    state.clone(),
+                    auth_middleware,
+                ))
+                .layer(middleware::from_fn_with_state(
+                    state.clone(),
+                    connection_counter_middleware,
+                )),
+        )
+        .with_state(state.clone());
+
+    // Start the server
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let listener = TcpListener::bind(addr)
+        .await
+        .map_err(|e| AppError::Server(format!("Failed to bind to port {}: {}", port, e)))?;
+
+    info!("Starting HTTP server on {}", addr);
+
+    // Spawn the server task
+    let server_task = tokio::spawn(async move {
+        if let Err(e) = axum::serve(listener, app).await {
+            error!("Server error: {}", e);
+        }
+    });
+
+    // Store the server handle
+    {
+        let mut handle = state.server_handle.write().await;
+        *handle = Some(server_task);
+    }
+
+    // Mark server as running
+    info!("Setting server running state to true");
+    state.set_server_running(true);
+
+    // Verify the status was set correctly
+    let status = state.get_system_status_sync();
+    info!(
+        "Server status after setting running: server_running={}, server_port={}, uptime={}",
+        status.server_running, status.server_port, status.uptime
+    );
+
+    Ok(())
+}
+
+/// Stop the HTTP API server
+pub async fn stop_server(state: &AppState) -> AppResult<()> {
+    let mut handle = state.server_handle.write().await;
+
+    if let Some(server_handle) = handle.take() {
+        server_handle.abort();
+        info!("HTTP server stopped");
+    }
+
+    // Mark server as stopped
+    state.set_server_running(false);
+
+    Ok(())
+}
+
+/// Authentication middleware
+async fn auth_middleware(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    mut request: axum::extract::Request,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    let path = request.uri().path().to_string();
+
+    // Skip auth for health check and auth validation endpoint
+    if path == "/health" || path == "/api/auth/validate" {
+        return Ok(next.run(request).await);
+    }
+
+    // Extract authorization header
+    let auth_header = headers
+        .get("authorization")
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    // Validate token and get token_id
+    let permissions = state
+        .validate_token(auth_header)
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    // Find token_id by hashing the token
+    let token_hash = AppState::hash_token(auth_header);
+    let token_id = {
+        let tokens = state.tokens.read();
+        tokens
+            .values()
+            .find(|t| t.token_hash == token_hash)
+            .map(|t| t.id.clone())
+    };
+
+    // Check permissions based on endpoint
+    let required_permission = if path.starts_with("/api/print") {
+        "print"
+    } else if path.starts_with("/api/printers") || path.starts_with("/api/jobs") {
+        "query"
+    } else {
+        "query"
+    };
+
+    if !permissions.contains(&required_permission.to_string())
+        && !permissions.contains(&"admin".to_string())
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    // Store token_id in request extensions for downstream handlers
+    if let Some(tid) = token_id {
+        request.extensions_mut().insert(tid);
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// Connection counter middleware
+async fn connection_counter_middleware(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    state.increment_connections();
+    let response = next.run(request).await;
+    state.decrement_connections();
+    response
+}
+
+/// Health check handler
+async fn health_check_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let status = state.get_system_status().await.unwrap_or_else(|_| {
+        // Fallback status if there's an error
+        SystemStatus {
+            server_running: false,
+            server_port: 0,
+            active_connections: 0,
+            total_print_jobs: 0,
+            active_print_jobs: 0,
+            uptime: 0,
+        }
+    });
+    Json(json!({
+        "status": "ok",
+        "server_running": status.server_running,
+        "uptime": status.uptime,
+        "active_connections": status.active_connections
+    }))
+}
+
+/// Validate token handler
+async fn validate_token_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<AuthRequest>,
+) -> Result<Json<ApiResponse<ValidationResult>>, StatusCode> {
+    match crate::auth::validate_token(payload.token, &state).await {
+        Ok(result) => Ok(Json(ApiResponse::success(result))),
+        Err(_) => {
+            // Return unsuccessful validation result instead of error
+            let result = ValidationResult {
+                valid: false,
+                permissions: vec![],
+                expires_at: None,
+            };
+            Ok(Json(ApiResponse::success(result)))
+        }
+    }
+}
+
+/// Get printers handler
+async fn get_printers_handler(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<PrintersResponse>>, StatusCode> {
+    let printers = state.printers.read();
+
+    let api_printers: Vec<ApiPrinter> = printers
+        .values()
+        .map(|p| ApiPrinter {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            status: format!("{:?}", p.status).to_lowercase(),
+            is_default: p.is_default,
+            capabilities: serde_json::to_value(&p.capabilities)
+                .unwrap_or_default()
+                .as_object()
+                .unwrap_or(&serde_json::Map::new())
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        })
+        .collect();
+
+    let response = PrintersResponse {
+        printers: api_printers,
+    };
+
+    Ok(Json(ApiResponse::success(response)))
+}
+
+/// Create print job handler
+async fn create_print_job_handler(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Json<ApiResponse<PrintJobResponse>>, StatusCode> {
+    // Extract token_id from request extensions (set by auth middleware)
+    let token_id = request
+        .extensions()
+        .get::<String>()
+        .cloned()
+        .unwrap_or_else(|| "unknown".to_string());
+
+    // Extract JSON payload from request body
+    let bytes = axum::body::to_bytes(request.into_body(), usize::MAX)
+        .await
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let payload: ApiPrintRequest =
+        serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    // Convert API request to internal format
+    let document_type = match payload.document_type.as_str() {
+        "pdf" => DocumentType::Pdf,
+        "html" => DocumentType::Html,
+        "image" => DocumentType::Image,
+        _ => return Err(StatusCode::BAD_REQUEST),
+    };
+
+    let print_request = PrintRequest {
+        printer_id: payload.printer_id,
+        document: payload.document.clone(),
+        document_data: payload.document, // Use document as document_data for now
+        document_type,
+        options: payload.options.map(|opts| PrintOptions {
+            copies: opts
+                .get("copies")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as u32),
+            orientation: opts
+                .get("orientation")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+            paper_size: opts
+                .get("paper_size")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+            color: opts.get("color").and_then(|v| v.as_bool()),
+            duplex: opts.get("duplex").and_then(|v| v.as_bool()),
+        }),
+    };
+
+    // Create the print job
+    match crate::jobs::create_print_job(print_request, Some(token_id), &state).await {
+        Ok(job) => {
+            let response = PrintJobResponse {
+                job_id: job.id,
+                status: format!("{:?}", job.status).to_lowercase(),
+                created_at: job.created_at,
+            };
+            Ok(Json(ApiResponse::success(response)))
+        }
+        Err(e) => {
+            warn!("Failed to create print job: {}", e);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+/// Get job status handler
+async fn get_job_status_handler(
+    State(state): State<AppState>,
+    Path(job_id): Path<String>,
+) -> Result<Json<ApiResponse<JobStatusResponse>>, StatusCode> {
+    let jobs = state.jobs.read();
+
+    match jobs.get(&job_id) {
+        Some(job) => {
+            let response = JobStatusResponse {
+                job_id: job.id.clone(),
+                status: format!("{:?}", job.status).to_lowercase(),
+                progress: job.progress,
+                created_at: job.created_at,
+                completed_at: job.completed_at,
+                error_message: job.error_message.clone(),
+            };
+            Ok(Json(ApiResponse::success(response)))
+        }
+        None => Err(StatusCode::NOT_FOUND),
+    }
+}
+
+/// Cancel job handler
+async fn cancel_job_handler(
+    State(state): State<AppState>,
+    Path(job_id): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, StatusCode> {
+    match crate::jobs::cancel_job(job_id, &state).await {
+        Ok(()) => {
+            let response = json!({ "cancelled": true });
+            Ok(Json(ApiResponse::success(response)))
+        }
+        Err(e) => {
+            warn!("Failed to cancel job: {}", e);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}

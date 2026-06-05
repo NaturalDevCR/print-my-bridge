@@ -1,0 +1,598 @@
+//! Tauri command handlers for frontend-backend communication
+
+use crate::api;
+use crate::auth;
+use crate::cors;
+use crate::jobs;
+use crate::printers;
+use crate::state::AppState;
+use crate::types::*;
+use std::collections::HashMap;
+use tauri::State;
+use tracing::{error, info};
+
+// System Commands
+
+/// Get system status
+#[tauri::command]
+pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatus, String> {
+    let status = state.get_system_status().await.map_err(|e| e.to_string())?;
+    info!("get_system_status called: server_running={}, server_port={}, uptime={}, active_connections={}", 
+          status.server_running, status.server_port, status.uptime, status.active_connections);
+    Ok(status)
+}
+
+/// Get application settings
+#[tauri::command]
+pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
+    Ok(state.get_settings().await)
+}
+
+/// Update application settings
+#[tauri::command]
+pub async fn update_settings(
+    settings: AppSettings,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state
+        .update_settings(settings)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Start HTTP server
+#[tauri::command]
+pub async fn start_server(state: State<'_, AppState>) -> Result<(), String> {
+    let settings = state.get_settings().await;
+
+    match api::start_server(settings.server_port, state.inner().clone()).await {
+        Ok(()) => {
+            info!("HTTP server started on port {}", settings.server_port);
+            Ok(())
+        }
+        Err(e) => {
+            error!("Failed to start server: {}", e);
+            Err(e.to_string())
+        }
+    }
+}
+
+/// Stop HTTP server
+#[tauri::command]
+pub async fn stop_server(state: State<'_, AppState>) -> Result<(), String> {
+    api::stop_server(&state).await.map_err(|e| e.to_string())
+}
+
+/// Restart HTTP server
+#[tauri::command]
+pub async fn restart_server(state: State<'_, AppState>) -> Result<(), String> {
+    // Stop current server
+    if let Err(e) = api::stop_server(&state).await {
+        error!("Failed to stop server during restart: {}", e);
+    }
+
+    // Wait a moment for cleanup
+    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+
+    // Start new server
+    let settings = state.get_settings().await;
+    match api::start_server(settings.server_port, state.inner().clone()).await {
+        Ok(()) => {
+            info!("HTTP server restarted on port {}", settings.server_port);
+            Ok(())
+        }
+        Err(e) => {
+            error!("Failed to restart server: {}", e);
+            Err(e.to_string())
+        }
+    }
+}
+
+// Printer Commands
+
+/// Get all available printers
+#[tauri::command]
+pub async fn get_printers(state: State<'_, AppState>) -> Result<Vec<Printer>, String> {
+    printers::get_available_printers(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Set default printer
+#[tauri::command]
+pub async fn set_default_printer(
+    printer_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    printers::set_default_printer(printer_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Test printer functionality
+#[tauri::command]
+pub async fn test_printer(printer_id: String, state: State<'_, AppState>) -> Result<bool, String> {
+    printers::test_printer(printer_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get printer status
+#[tauri::command]
+pub async fn get_printer_status(
+    printer_id: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    printers::get_printer_status(printer_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get printer capabilities
+#[tauri::command]
+pub async fn get_printer_capabilities(
+    printer_id: String,
+    state: State<'_, AppState>,
+) -> Result<PrinterCapabilities, String> {
+    printers::get_printer_capabilities(printer_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get printer statistics
+#[tauri::command]
+pub async fn get_printer_stats(state: State<'_, AppState>) -> Result<HashMap<String, u32>, String> {
+    printers::get_printer_stats(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// Token Commands
+
+/// Get all API tokens
+#[tauri::command]
+pub async fn get_tokens(state: State<'_, AppState>) -> Result<Vec<Token>, String> {
+    auth::get_all_tokens(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Create new API token
+#[tauri::command]
+pub async fn create_token(
+    name: String,
+    permissions: Vec<String>,
+    expires_in_days: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<Token, String> {
+    // Convert expires_in_days to expires_at string if provided
+    let expires_at = expires_in_days
+        .map(|days| (chrono::Utc::now() + chrono::Duration::days(days)).to_rfc3339());
+
+    auth::create_token(name, permissions, expires_at, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Delete API token
+#[tauri::command]
+pub async fn delete_token(token_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    auth::delete_token(token_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Regenerate API token
+#[tauri::command]
+pub async fn regenerate_token(
+    token_id: String,
+    state: State<'_, AppState>,
+) -> Result<Token, String> {
+    auth::regenerate_token(token_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Toggle token active status
+#[tauri::command]
+pub async fn toggle_token(
+    token_id: String,
+    is_active: bool,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    auth::toggle_token_status(token_id, is_active, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Update token permissions
+#[tauri::command]
+pub async fn update_token_permissions(
+    token_id: String,
+    permissions: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    auth::update_token_permissions(token_id, permissions, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Validate API token
+#[tauri::command]
+pub async fn validate_token(
+    token: String,
+    state: State<'_, AppState>,
+) -> Result<ValidationResult, String> {
+    auth::validate_token(token, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get token statistics
+#[tauri::command]
+pub async fn get_token_stats(state: State<'_, AppState>) -> Result<HashMap<String, u32>, String> {
+    auth::get_token_stats(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get expiring tokens
+#[tauri::command]
+pub async fn get_expiring_tokens(
+    days: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<Token>, String> {
+    auth::get_expiring_tokens(&state, days)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Clean up expired tokens
+#[tauri::command]
+pub async fn cleanup_expired_tokens(state: State<'_, AppState>) -> Result<u32, String> {
+    auth::cleanup_expired_tokens(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// Job Commands
+
+/// Create print job
+#[tauri::command]
+pub async fn create_print_job(
+    request: PrintRequest,
+    state: State<'_, AppState>,
+) -> Result<PrintJob, String> {
+    // For Tauri commands (from UI), we don't have HTTP auth context,
+    // so pass None for token_id (will use "unknown")
+    jobs::create_print_job(request, None, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get all print jobs
+#[tauri::command]
+pub async fn get_jobs(state: State<'_, AppState>) -> Result<Vec<PrintJob>, String> {
+    jobs::get_all_jobs(&state).await.map_err(|e| e.to_string())
+}
+
+/// Get job by ID
+#[tauri::command]
+pub async fn get_job(job_id: String, state: State<'_, AppState>) -> Result<PrintJob, String> {
+    jobs::get_job_by_id(job_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Update job status
+#[tauri::command]
+pub async fn update_job_status(
+    job_id: String,
+    status: JobStatus,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    jobs::update_job_status(job_id, status, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Cancel print job
+#[tauri::command]
+pub async fn cancel_job(job_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    jobs::cancel_job(job_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Retry failed print job
+#[tauri::command]
+pub async fn retry_job(job_id: String, state: State<'_, AppState>) -> Result<PrintJob, String> {
+    jobs::retry_job(job_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Delete print job
+#[tauri::command]
+pub async fn delete_job(job_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    jobs::delete_job(job_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get job statistics
+#[tauri::command]
+pub async fn get_job_stats(state: State<'_, AppState>) -> Result<HashMap<String, u32>, String> {
+    jobs::get_job_stats(&state).await.map_err(|e| e.to_string())
+}
+
+/// Get recent jobs
+#[tauri::command]
+pub async fn get_recent_jobs(state: State<'_, AppState>) -> Result<Vec<PrintJob>, String> {
+    jobs::get_recent_jobs(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get active jobs
+#[tauri::command]
+pub async fn get_active_jobs(state: State<'_, AppState>) -> Result<Vec<PrintJob>, String> {
+    jobs::get_active_jobs(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get jobs by status
+#[tauri::command]
+pub async fn get_jobs_by_status(
+    status: JobStatus,
+    state: State<'_, AppState>,
+) -> Result<Vec<PrintJob>, String> {
+    jobs::get_jobs_by_status(status, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get jobs by printer
+#[tauri::command]
+pub async fn get_jobs_by_printer(
+    printer_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<PrintJob>, String> {
+    jobs::get_jobs_by_printer(printer_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Clean up old jobs
+#[tauri::command]
+pub async fn cleanup_old_jobs(
+    max_age_days: i64,
+    state: State<'_, AppState>,
+) -> Result<u32, String> {
+    jobs::cleanup_old_jobs(&state, max_age_days)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// CORS Commands
+
+/// Get all CORS domains
+#[tauri::command]
+pub async fn get_cors_domains(state: State<'_, AppState>) -> Result<Vec<CorsDomain>, String> {
+    cors::get_all_domains(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Add CORS domain
+#[tauri::command]
+pub async fn add_cors_domain(
+    domain: String,
+    description: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<CorsDomain, String> {
+    cors::add_domain(domain, description, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Remove CORS domain
+#[tauri::command]
+pub async fn remove_cors_domain(
+    domain_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    cors::remove_domain(domain_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Toggle CORS domain status
+#[tauri::command]
+pub async fn toggle_cors_domain(
+    domain_id: String,
+    state: State<'_, AppState>,
+) -> Result<CorsDomain, String> {
+    cors::toggle_domain(domain_id, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Update CORS domain
+#[tauri::command]
+pub async fn update_cors_domain(
+    domain_id: String,
+    description: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<CorsDomain, String> {
+    cors::update_domain(domain_id, description, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Bulk add CORS domains
+#[tauri::command]
+pub async fn bulk_add_cors_domains(
+    domains_input: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<CorsDomain>, String> {
+    cors::bulk_add_domains(domains_input, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Import CORS domains
+#[tauri::command]
+pub async fn import_cors_domains(
+    config_json: String,
+    replace_existing: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<CorsDomain>, String> {
+    cors::import_domains(config_json, replace_existing, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Export CORS domains
+#[tauri::command]
+pub async fn export_cors_domains(state: State<'_, AppState>) -> Result<String, String> {
+    cors::export_domains(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Reset CORS domains to defaults
+#[tauri::command]
+pub async fn reset_cors_domains(state: State<'_, AppState>) -> Result<Vec<CorsDomain>, String> {
+    cors::reset_to_defaults(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get CORS domain statistics
+#[tauri::command]
+pub async fn get_cors_stats(state: State<'_, AppState>) -> Result<HashMap<String, u32>, String> {
+    cors::get_domain_stats(&state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Validate CORS domain list
+#[tauri::command]
+pub async fn validate_cors_domains(domains_input: String) -> Result<Vec<String>, String> {
+    cors::validate_domain_list(&domains_input).map_err(|e| e.to_string())
+}
+
+/// Get unused CORS domains
+#[tauri::command]
+pub async fn get_unused_cors_domains(
+    days: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<CorsDomain>, String> {
+    cors::get_unused_domains(days, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Clean up unused CORS domains
+#[tauri::command]
+pub async fn cleanup_unused_cors_domains(
+    days: i64,
+    state: State<'_, AppState>,
+) -> Result<u32, String> {
+    cors::cleanup_unused_domains(days, &state)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// Utility Commands
+
+/// Export application configuration
+#[tauri::command]
+pub async fn export_config(state: State<'_, AppState>) -> Result<String, String> {
+    let settings = state.get_settings().await;
+    let tokens = auth::get_all_tokens(&state)
+        .await
+        .map_err(|e| e.to_string())?;
+    let cors_domains = cors::get_all_domains(&state)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let config = serde_json::json!({
+        "version": "1.0",
+        "exported_at": chrono::Utc::now().to_rfc3339(),
+        "settings": settings,
+        "tokens": tokens,
+        "cors_domains": cors_domains
+    });
+
+    serde_json::to_string_pretty(&config).map_err(|e| format!("Failed to serialize config: {}", e))
+}
+
+/// Import application configuration
+#[tauri::command]
+pub async fn import_config(config_json: String, state: State<'_, AppState>) -> Result<(), String> {
+    let config: serde_json::Value =
+        serde_json::from_str(&config_json).map_err(|e| format!("Invalid JSON: {}", e))?;
+
+    // Import settings if present
+    if let Some(settings_value) = config.get("settings") {
+        let settings: AppSettings = serde_json::from_value(settings_value.clone())
+            .map_err(|e| format!("Invalid settings format: {}", e))?;
+        state
+            .update_settings(settings)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    // Import CORS domains if present
+    if let Some(cors_value) = config.get("cors_domains") {
+        let wrapped_cors = serde_json::json!({ "domains": cors_value });
+        let wrapped_json = serde_json::to_string(&wrapped_cors)
+            .map_err(|e| format!("Failed to wrap CORS data: {}", e))?;
+        cors::import_domains(wrapped_json, true, &state)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+
+    info!("Configuration imported successfully");
+    Ok(())
+}
+
+/// Reset application to defaults
+#[tauri::command]
+pub async fn reset_to_defaults(state: State<'_, AppState>) -> Result<(), String> {
+    // Reset settings
+    let default_settings = AppSettings::default();
+    state
+        .update_settings(default_settings)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // Reset CORS domains
+    cors::reset_to_defaults(&state)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // Clear all tokens except admin token
+    let tokens = auth::get_all_tokens(&state)
+        .await
+        .map_err(|e| e.to_string())?;
+    for token in tokens {
+        if token.name != "admin" {
+            auth::delete_token(token.id, &state)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
+    // Clear all jobs
+    {
+        let mut jobs = state.jobs.write();
+        jobs.clear();
+    }
+
+    info!("Application reset to defaults");
+    Ok(())
+}
