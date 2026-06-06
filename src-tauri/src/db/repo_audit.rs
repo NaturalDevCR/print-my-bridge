@@ -2,9 +2,11 @@
 
 use crate::db::Db;
 use chrono::{DateTime, Utc};
+use serde::Serialize;
 
 #[allow(dead_code)]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditEntry {
     pub id: i64,
     pub ts: DateTime<Utc>,

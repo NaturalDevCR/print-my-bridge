@@ -35,6 +35,7 @@ const pageTitle = computed(() => {
     "/jobs": "Print Jobs",
     "/tokens": "API Tokens",
     "/cors": "CORS Configuration",
+    "/audit": "Audit Log",
     "/docs": "API Documentation",
     "/settings": "Settings",
   };

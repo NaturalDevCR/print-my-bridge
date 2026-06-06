@@ -6,6 +6,7 @@ import {
   QueueListIcon,
   KeyIcon,
   GlobeAltIcon,
+  ShieldCheckIcon,
   DocumentTextIcon,
   CogIcon,
   XMarkIcon,
@@ -37,6 +38,7 @@ const navigationItems: NavigationItem[] = [
   { name: "Jobs", path: "/jobs", icon: "QueueListIcon" },
   { name: "Tokens", path: "/tokens", icon: "KeyIcon" },
   { name: "CORS", path: "/cors", icon: "GlobeAltIcon" },
+  { name: "Audit", path: "/audit", icon: "ShieldCheckIcon" },
   { name: "API Docs", path: "/docs", icon: "DocumentTextIcon" },
   { name: "Settings", path: "/settings", icon: "CogIcon" },
 ];
@@ -51,6 +53,7 @@ function getIconComponent(iconName: string) {
     QueueListIcon,
     KeyIcon,
     GlobeAltIcon,
+    ShieldCheckIcon,
     DocumentTextIcon,
     CogIcon,
   };

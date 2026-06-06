@@ -3,6 +3,7 @@
 use crate::api;
 use crate::auth;
 use crate::cors;
+use crate::db::repo_audit::AuditEntry;
 use crate::jobs;
 use crate::printers;
 use crate::state::AppState;
@@ -11,11 +12,18 @@ use std::collections::HashMap;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_updater::UpdaterExt;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 /// Un token sobrevive a reset_to_defaults si concede permiso admin.
 fn token_survives_reset(token: &Token) -> bool {
     token.permissions.iter().any(|p| p == "admin")
+}
+
+fn audit(state: &AppState, action: &str, detail: impl Into<String>) {
+    let detail = detail.into();
+    if let Err(error) = state.db.append_audit("ui", action, Some(&detail)) {
+        warn!("Failed to append audit entry for {action}: {error}");
+    }
 }
 
 // System Commands
@@ -29,6 +37,16 @@ pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatu
     Ok(status)
 }
 
+/// Get recent audit log entries.
+#[tauri::command]
+pub async fn get_audit_log(
+    limit: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<AuditEntry>, String> {
+    let limit = limit.unwrap_or(100).clamp(1, 500);
+    state.db.list_audit(limit).map_err(|e| e.to_string())
+}
+
 /// Get first-run setup status.
 #[tauri::command]
 pub async fn get_first_run_status(state: State<'_, AppState>) -> Result<bool, String> {
@@ -39,6 +57,11 @@ pub async fn get_first_run_status(state: State<'_, AppState>) -> Result<bool, St
 #[tauri::command]
 pub async fn complete_first_run(state: State<'_, AppState>) -> Result<Token, String> {
     let (_value, token) = auth::create_initial_admin(&state.db).map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "setup.complete",
+        format!("initial_admin_token_id={}", token.id),
+    );
     Ok(token)
 }
 
@@ -57,7 +80,9 @@ pub async fn update_settings(
     state
         .update_settings(settings)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "settings.update", "application settings updated");
+    Ok(())
 }
 
 /// Start HTTP server
@@ -290,17 +315,25 @@ pub async fn create_token(
     let expires_at = expires_in_days
         .map(|days| (chrono::Utc::now() + chrono::Duration::days(days)).to_rfc3339());
 
-    auth::create_token(name, permissions, expires_at, &state)
+    let token = auth::create_token(name, permissions, expires_at, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "token.create",
+        format!("token_id={} name={}", token.id, token.name),
+    );
+    Ok(token)
 }
 
 /// Delete API token
 #[tauri::command]
 pub async fn delete_token(token_id: String, state: State<'_, AppState>) -> Result<(), String> {
-    auth::delete_token(token_id, &state)
+    auth::delete_token(token_id.clone(), &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "token.delete", format!("token_id={token_id}"));
+    Ok(())
 }
 
 /// Regenerate API token
@@ -309,9 +342,11 @@ pub async fn regenerate_token(
     token_id: String,
     state: State<'_, AppState>,
 ) -> Result<Token, String> {
-    auth::regenerate_token(token_id, &state)
+    let token = auth::regenerate_token(token_id.clone(), &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "token.regenerate", format!("token_id={token_id}"));
+    Ok(token)
 }
 
 /// Toggle token active status
@@ -321,9 +356,15 @@ pub async fn toggle_token(
     is_active: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    auth::toggle_token_status(token_id, is_active, &state)
+    auth::toggle_token_status(token_id.clone(), is_active, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "token.toggle",
+        format!("token_id={token_id} active={is_active}"),
+    );
+    Ok(())
 }
 
 /// Update token permissions
@@ -333,9 +374,15 @@ pub async fn update_token_permissions(
     permissions: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    auth::update_token_permissions(token_id, permissions, &state)
+    auth::update_token_permissions(token_id.clone(), permissions.clone(), &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "token.permissions.update",
+        format!("token_id={token_id} permissions={}", permissions.join(",")),
+    );
+    Ok(())
 }
 
 /// Validate API token
@@ -371,9 +418,11 @@ pub async fn get_expiring_tokens(
 /// Clean up expired tokens
 #[tauri::command]
 pub async fn cleanup_expired_tokens(state: State<'_, AppState>) -> Result<u32, String> {
-    auth::cleanup_expired_tokens(&state)
+    let count = auth::cleanup_expired_tokens(&state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "token.cleanup_expired", format!("count={count}"));
+    Ok(count)
 }
 
 // Job Commands
@@ -513,9 +562,15 @@ pub async fn add_cors_domain(
     description: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CorsDomain, String> {
-    cors::add_domain(domain, description, &state)
+    let cors_domain = cors::add_domain(domain, description, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "cors.create",
+        format!("domain_id={} domain={}", cors_domain.id, cors_domain.domain),
+    );
+    Ok(cors_domain)
 }
 
 /// Remove CORS domain
@@ -524,9 +579,11 @@ pub async fn remove_cors_domain(
     domain_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    cors::remove_domain(domain_id, &state)
+    cors::remove_domain(domain_id.clone(), &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "cors.delete", format!("domain_id={domain_id}"));
+    Ok(())
 }
 
 /// Toggle CORS domain status
@@ -535,9 +592,15 @@ pub async fn toggle_cors_domain(
     domain_id: String,
     state: State<'_, AppState>,
 ) -> Result<CorsDomain, String> {
-    cors::toggle_domain(domain_id, &state)
+    let domain = cors::toggle_domain(domain_id.clone(), &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "cors.toggle",
+        format!("domain_id={domain_id} active={}", domain.is_active),
+    );
+    Ok(domain)
 }
 
 /// Update CORS domain
@@ -547,9 +610,15 @@ pub async fn update_cors_domain(
     description: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CorsDomain, String> {
-    cors::update_domain(domain_id, description, &state)
+    let domain = cors::update_domain(domain_id.clone(), description, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "cors.update",
+        format!("domain_id={domain_id} domain={}", domain.domain),
+    );
+    Ok(domain)
 }
 
 /// Bulk add CORS domains
@@ -558,9 +627,11 @@ pub async fn bulk_add_cors_domains(
     domains_input: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<CorsDomain>, String> {
-    cors::bulk_add_domains(domains_input, &state)
+    let domains = cors::bulk_add_domains(domains_input, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "cors.bulk_create", format!("count={}", domains.len()));
+    Ok(domains)
 }
 
 /// Import CORS domains
@@ -570,9 +641,15 @@ pub async fn import_cors_domains(
     replace_existing: bool,
     state: State<'_, AppState>,
 ) -> Result<Vec<CorsDomain>, String> {
-    cors::import_domains(config_json, replace_existing, &state)
+    let domains = cors::import_domains(config_json, replace_existing, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "cors.import",
+        format!("count={} replace_existing={replace_existing}", domains.len()),
+    );
+    Ok(domains)
 }
 
 /// Export CORS domains
@@ -586,9 +663,11 @@ pub async fn export_cors_domains(state: State<'_, AppState>) -> Result<String, S
 /// Reset CORS domains to defaults
 #[tauri::command]
 pub async fn reset_cors_domains(state: State<'_, AppState>) -> Result<Vec<CorsDomain>, String> {
-    cors::reset_to_defaults(&state)
+    let domains = cors::reset_to_defaults(&state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(&state, "cors.reset", format!("count={}", domains.len()));
+    Ok(domains)
 }
 
 /// Get CORS domain statistics
@@ -622,9 +701,15 @@ pub async fn cleanup_unused_cors_domains(
     days: i64,
     state: State<'_, AppState>,
 ) -> Result<u32, String> {
-    cors::cleanup_unused_domains(days, &state)
+    let count = cors::cleanup_unused_domains(days, &state)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    audit(
+        &state,
+        "cors.cleanup_unused",
+        format!("days={days} count={count}"),
+    );
+    Ok(count)
 }
 
 // Utility Commands
@@ -678,6 +763,7 @@ pub async fn import_config(config_json: String, state: State<'_, AppState>) -> R
     }
 
     info!("Configuration imported successfully");
+    audit(&state, "config.import", "configuration imported");
     Ok(())
 }
 
@@ -715,6 +801,7 @@ pub async fn reset_to_defaults(state: State<'_, AppState>) -> Result<(), String>
     }
 
     info!("Application reset to defaults");
+    audit(&state, "config.reset_to_defaults", "application reset to defaults");
     Ok(())
 }
 

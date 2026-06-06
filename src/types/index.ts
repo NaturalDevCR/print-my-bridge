@@ -111,6 +111,14 @@ export interface UpdateCheckResult {
   message?: string;
 }
 
+export interface AuditEntry {
+  id: number;
+  ts: string;
+  actor: string;
+  action: string;
+  detail?: string | null;
+}
+
 // API Response Types
 export interface ApiResponse<T = any> {
   success: boolean;

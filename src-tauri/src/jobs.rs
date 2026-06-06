@@ -5,7 +5,7 @@ use crate::types::*;
 use chrono::Utc;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use uuid::Uuid;
 
 /// Create a new print job
@@ -64,6 +64,16 @@ pub async fn create_print_job(
     };
 
     state.db.insert_job(&job, Some(&document_ref))?;
+    let audit_detail = format!(
+        "job_id={} printer_id={} document_type={:?}",
+        job.id, job.printer_id, job.document_type
+    );
+    if let Err(error) = state
+        .db
+        .append_audit(&job.token_id, "print_job.create", Some(&audit_detail))
+    {
+        warn!("Failed to append print job audit entry: {error}");
+    }
     crate::events::emit_job_updated(state, &job);
 
     info!("Created print job {} for printer {}", job_id, printer_id);
