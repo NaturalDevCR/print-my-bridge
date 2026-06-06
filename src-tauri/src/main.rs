@@ -14,12 +14,19 @@ mod commands;
 mod db;
 mod events;
 
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Manager, WindowEvent,
+};
 use tracing::{info, error};
 use tracing_subscriber;
 
 use state::AppState;
 use commands::*;
+
+static SHOULD_EXIT: AtomicBool = AtomicBool::new(false);
 
 #[tokio::main]
 async fn main() {
@@ -46,6 +53,7 @@ async fn main() {
             let app_state = AppState::new(db).expect("initialize app state");
             app_state.set_app_handle(app.handle().clone());
             app.manage(app_state.clone());
+            setup_tray(app, &app_state)?;
             
             info!("Application state initialized");
             
@@ -132,6 +140,95 @@ async fn main() {
             import_config,
             reset_to_defaults
         ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if SHOULD_EXIT.load(Ordering::SeqCst) {
+                    return;
+                }
+
+                let minimize_to_tray = window
+                    .app_handle()
+                    .state::<AppState>()
+                    .db
+                    .get_settings()
+                    .map(|settings| settings.minimize_to_tray)
+                    .unwrap_or(true);
+
+                if minimize_to_tray {
+                    api.prevent_close();
+                    if let Err(error) = window.hide() {
+                        error!("Failed to hide window to tray: {}", error);
+                    }
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn setup_tray(app: &tauri::App, state: &AppState) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir", true, None::<&str>)?;
+    let status = MenuItem::with_id(app, "server_status", tray_status_label(state), false, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &status, &separator, &quit])?;
+    let status_for_menu = status.clone();
+    let status_for_click = status.clone();
+
+    let mut builder = TrayIconBuilder::with_id("main")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |app, event| {
+            refresh_tray_status(app, &status_for_menu);
+            match event.id().as_ref() {
+                "open" => show_main_window(app),
+                "quit" => {
+                    SHOULD_EXIT.store(true, Ordering::SeqCst);
+                    app.exit(0);
+                }
+                _ => {}
+            }
+        })
+        .on_tray_icon_event(move |tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                refresh_tray_status(app, &status_for_click);
+                show_main_window(app);
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn refresh_tray_status(app: &tauri::AppHandle, status_item: &MenuItem<tauri::Wry>) {
+    let state = app.state::<AppState>();
+    let _ = status_item.set_text(tray_status_label(&state));
+}
+
+fn tray_status_label(state: &AppState) -> String {
+    match state.get_system_status_sync() {
+        Ok(status) if status.server_running => {
+            format!("Servidor: activo en puerto {}", status.server_port)
+        }
+        Ok(_) => "Servidor: detenido".to_string(),
+        Err(_) => "Servidor: estado desconocido".to_string(),
+    }
 }
