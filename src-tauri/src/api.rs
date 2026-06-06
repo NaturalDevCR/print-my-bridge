@@ -3,6 +3,7 @@
 use crate::state::AppState;
 use crate::types::*;
 use axum::{
+    extract::DefaultBodyLimit,
     extract::{Path, State},
     http::{header, HeaderMap, Method, StatusCode},
     middleware::{self, Next},
@@ -56,7 +57,12 @@ pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
         // Add middleware
         .layer(
             ServiceBuilder::new()
+                .layer(DefaultBodyLimit::max(crate::security::MAX_BODY_BYTES))
                 .layer(cors)
+                .layer(middleware::from_fn(
+                    crate::security::security_headers_middleware,
+                ))
+                .layer(middleware::from_fn(crate::security::rate_limit_middleware))
                 .layer(middleware::from_fn_with_state(
                     state.clone(),
                     auth_middleware,
@@ -78,7 +84,12 @@ pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
 
     // Spawn the server task
     let server_task = tokio::spawn(async move {
-        if let Err(e) = axum::serve(listener, app).await {
+        if let Err(e) = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        {
             error!("Server error: {}", e);
         }
     });
@@ -282,9 +293,9 @@ async fn create_print_job_handler(
         .unwrap_or_else(|| "unknown".to_string());
 
     // Extract JSON payload from request body
-    let bytes = axum::body::to_bytes(request.into_body(), usize::MAX)
+    let bytes = axum::body::to_bytes(request.into_body(), crate::security::MAX_BODY_BYTES)
         .await
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
     let payload: ApiPrintRequest =
         serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
     // Convert API request to internal format

@@ -7,6 +7,7 @@ mod cors;
 mod jobs;
 mod printing;
 mod printers;
+mod security;
 mod state;
 mod types;
 mod commands;
