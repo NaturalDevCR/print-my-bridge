@@ -22,7 +22,7 @@ const testToken = ref("");
 const testResults = ref<Record<string, any>>({});
 const testing = ref<Record<string, boolean>>({});
 
-const javascriptExample = `const response = await fetch('http://localhost:8080/api/print', {
+const javascriptExample = `const response = await fetch('http://localhost:8080/api/v1/print', {
   method: 'POST',
   headers: {
     'Authorization': 'Bearer YOUR_TOKEN',
@@ -30,20 +30,20 @@ const javascriptExample = `const response = await fetch('http://localhost:8080/a
   },
   body: JSON.stringify({
     document: 'base64-encoded-document',
-    document_type: 'pdf'
+    documentType: 'pdf'
   })
 });`;
 
-const curlExample = `curl -X POST http://localhost:8080/api/print \\
+const curlExample = `curl -X POST http://localhost:8080/api/v1/print \\
   -H "Authorization: Bearer YOUR_TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"document":"base64-encoded-document","document_type":"pdf"}'`;
+  -d '{"document":"base64-encoded-document","documentType":"pdf"}'`;
 
 const apiEndpoints = [
   {
     id: "auth-validate",
     method: "POST",
-    path: "/api/auth/validate",
+    path: "/api/v1/auth/validate",
     title: "Validate Token",
     description: "Validate an API token and get permissions",
     requestBody: {
@@ -52,7 +52,7 @@ const apiEndpoints = [
     response: {
       valid: "boolean - Token validation status",
       permissions: "string[] - Array of granted permissions",
-      expires_at: "string - Token expiration timestamp (optional)",
+      expiresAt: "string - Token expiration timestamp (optional)",
     },
     example: {
       request: {
@@ -61,14 +61,14 @@ const apiEndpoints = [
       response: {
         valid: true,
         permissions: ["print", "query"],
-        expires_at: "2024-12-31T23:59:59Z",
+        expiresAt: "2024-12-31T23:59:59Z",
       },
     },
   },
   {
     id: "printers-list",
     method: "GET",
-    path: "/api/printers",
+    path: "/api/v1/printers",
     title: "List Printers",
     description: "Get all available printers",
     headers: {
@@ -84,7 +84,7 @@ const apiEndpoints = [
             id: "printer-1",
             name: "HP LaserJet Pro",
             status: "online",
-            is_default: true,
+            isDefault: true,
             capabilities: {
               color: false,
               duplex: true,
@@ -99,7 +99,7 @@ const apiEndpoints = [
   {
     id: "print-document",
     method: "POST",
-    path: "/api/print",
+    path: "/api/v1/print",
     title: "Print Document",
     description: "Submit a document for printing",
     headers: {
@@ -107,20 +107,20 @@ const apiEndpoints = [
       "Content-Type": "application/json",
     },
     requestBody: {
-      printer_id: "string (optional) - Target printer ID, uses default if not specified",
+      printerId: "string (optional) - Target printer ID, uses default if not specified",
       document: "string (required) - Base64 encoded document or URL",
-      document_type: "string (required) - Document type: pdf, html, image, text",
+      documentType: "string (required) - pdf, image, text, raw, or html (renderer required)",
       options: "object (optional) - Print options",
     },
     response: {
-      job_id: "string - Unique print job identifier",
+      jobId: "string - Unique print job identifier",
       status: "string - Initial job status",
-      created_at: "string - Job creation timestamp",
+      createdAt: "string - Job creation timestamp",
     },
     example: {
       request: {
         document: "data:application/pdf;base64,JVBERi0xLjQK...",
-        document_type: "pdf",
+        documentType: "pdf",
         options: {
           copies: 1,
           orientation: "portrait",
@@ -128,43 +128,43 @@ const apiEndpoints = [
         },
       },
       response: {
-        job_id: "job-123",
+        jobId: "job-123",
         status: "pending",
-        created_at: "2024-01-15T10:30:00Z",
+        createdAt: "2024-01-15T10:30:00Z",
       },
     },
   },
   {
     id: "job-status",
     method: "GET",
-    path: "/api/jobs/{job_id}",
+    path: "/api/v1/jobs/{jobId}",
     title: "Get Job Status",
     description: "Get the status of a print job",
     headers: {
       Authorization: "Bearer {token}",
     },
     response: {
-      job_id: "string - Print job identifier",
-      status: "string - Current job status (pending/printing/completed/failed)",
+      jobId: "string - Print job identifier",
+      status: "string - Current job status (queued/printing/completed/failed/cancelled)",
       progress: "number - Job progress percentage (0-100)",
-      created_at: "string - Job creation timestamp",
-      completed_at: "string - Job completion timestamp (if completed)",
-      error_message: "string - Error details (if failed)",
+      createdAt: "string - Job creation timestamp",
+      completedAt: "string - Job completion timestamp (if completed)",
+      errorMessage: "string - Error details (if failed)",
     },
     example: {
       response: {
-        job_id: "job-123",
+        jobId: "job-123",
         status: "completed",
         progress: 100,
-        created_at: "2024-01-15T10:30:00Z",
-        completed_at: "2024-01-15T10:30:45Z",
+        createdAt: "2024-01-15T10:30:00Z",
+        completedAt: "2024-01-15T10:30:45Z",
       },
     },
   },
   {
     id: "job-cancel",
     method: "DELETE",
-    path: "/api/jobs/{job_id}",
+    path: "/api/v1/jobs/{jobId}",
     title: "Cancel Job",
     description: "Cancel a pending or printing job",
     headers: {
@@ -220,24 +220,24 @@ async function testEndpoint(endpoint: any): Promise<void> {
       options.body = JSON.stringify(body);
     }
 
-    if (path.includes("{job_id}")) {
+    if (path.includes("{jobId}") || path.includes("{job_id}")) {
       try {
-        const createRes = await fetch(`${baseUrl.value}/api/print`, {
+        const createRes = await fetch(`${baseUrl.value}/api/v1/print`, {
           method: "POST",
           headers,
           body: JSON.stringify({
             document: (endpoint.example.request?.document || "").toString().includes("base64,")
               ? (endpoint.example.request?.document || "").toString().split("base64,").pop()
               : (endpoint.example.request?.document || ""),
-            document_type: endpoint.example.request?.document_type || "pdf",
+            documentType: endpoint.example.request?.documentType || endpoint.example.request?.document_type || "pdf",
             options: endpoint.example.request?.options || { copies: 1 },
           }),
         });
         const created = await createRes.json();
-        const jobId = created?.data?.job_id || created?.job_id;
-        path = path.replace("{job_id}", jobId || "invalid");
+        const jobId = created?.data?.jobId || created?.data?.job_id || created?.jobId || created?.job_id;
+        path = path.replace("{jobId}", jobId || "invalid").replace("{job_id}", jobId || "invalid");
       } catch (_) {
-        path = path.replace("{job_id}", "invalid");
+        path = path.replace("{jobId}", "invalid").replace("{job_id}", "invalid");
       }
     }
 

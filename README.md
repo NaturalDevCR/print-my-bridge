@@ -1,185 +1,84 @@
 # Print My Bridge
 
-A modern, secure desktop application that bridges web applications with local printers through a REST API. Built with Tauri, Vue 3, and Rust, Print My Bridge enables web applications to send print jobs to local printers with full authentication and CORS security.
+Print My Bridge is a desktop print bridge for web applications. It runs a localhost-only HTTP API, authenticates requests with API tokens, stores configuration in SQLite, and sends print jobs to printers available on the host machine.
 
-## 🚀 Features
+The app is built with Tauri 2, Vue 3, TypeScript, Rust, Axum, and SQLite.
 
-### Core Capabilities
+## Features
 
-- **🖨️ Local Printer Management** - Discover, configure, and manage all system printers
-- **🔐 Secure API Access** - Token-based authentication with customizable permissions
-- **📋 Print Job Queue** - Track and manage print jobs with real-time status updates
-- **🌐 CORS Configuration** - Fine-grained control over which origins can access the API
-- **📊 Comprehensive Monitoring** - Dashboard with statistics and system status
+- Local printer discovery, default-printer selection, and print job tracking
+- Authenticated localhost REST API with token permissions: `print`, `query`, `admin`
+- SQLite persistence for settings, tokens, CORS domains, jobs, and audit log
+- First-run setup with no default credentials
+- Configurable CORS allowlist
+- System tray, close-to-tray behavior, single-instance guard, and launch-at-login control
+- Auto-update check via `tauri-plugin-updater` when release signing keys and endpoints are configured
+- Rotating file logs under the app data directory
+- Cross-platform release workflow for macOS, Windows, and Linux bundles
 
-### API Features
+## Document Support
 
-- RESTful HTTP API running on localhost
-- Support for PDF, HTML, Image, and Text documents
-- Base64 document encoding
-- Print job progress tracking
-- Token expiration management
-- Detailed print job history
+The production print pipeline currently supports:
 
-### Security
+- `pdf` on macOS/Linux through the platform print backend
+- `image`
+- `text`
+- `raw` printer languages such as ZPL/EPL/ESC-POS
 
-- SHA-256 hashed API tokens
-- Token-based authentication
-- Configurable CORS policies with wildcard support
-- Permission-based access control (print, query, admin)
-- Automatic token expiration and cleanup
+`html` is accepted by the API as a document type, but native HTML-to-PDF output is guarded until a bundled renderer is wired. Tauri/WRY exposes `window.print()`, not cross-platform PDF bytes for backend print jobs, so HTML jobs fail with an explicit renderer-required error instead of pretending to print.
 
-## 🏗️ Architecture
+## Requirements
 
-### Tech Stack
+- Node.js 20+ and npm
+- Rust 1.77+
+- macOS, Windows, or Linux with the platform printer stack configured
 
-**Frontend:**
+Linux build hosts need WebKitGTK and appindicator dependencies. The release workflow installs these for Ubuntu.
 
-- Vue 3 (Composition API with `<script setup>`)
-- TypeScript
-- Pinia (State Management)
-- Vue Router
-- TailwindCSS 4
-- Heroicons
-- Axios
+## Setup
 
-**Backend:**
-
-- Rust
-- Tauri 2
-- Axum (Web Framework)
-- Tokio (Async Runtime)
-- Tower HTTP (Middleware)
-- Printers crate (System printer access)
-
-### Project Structure
-
-```
-print-my-bridge/
-├── src/                    # Vue frontend
-│   ├── components/        # Reusable UI components
-│   ├── pages/            # Application pages
-│   ├── stores/           # Pinia state stores
-│   ├── types/            # TypeScript type definitions
-│   └── utils/            # Utility functions
-├── src-tauri/            # Rust backend
-│   └── src/
-│       ├── api.rs        # HTTP API server (Axum)
-│       ├── auth.rs       # Token authentication
-│       ├── cors.rs       # CORS management
-│       ├── jobs.rs       # Print job handling
-│       ├── printers.rs   # Printer management
-│       ├── commands.rs   # Tauri commands
-│       ├── state.rs      # Application state
-│       └── types.rs      # Rust type definitions
-└── public/               # Static assets
+```bash
+npm install
+npm run tauri dev
 ```
 
-## 📦 Installation
+Build a production bundle for the current platform:
 
-### Prerequisites
-
-- **Node.js** 18+ and npm
-- **Rust** 1.70+
-- **System Requirements:**
-  - macOS 10.15+, Windows 10+, or Linux
-
-### Setup
-
-1. **Clone the repository:**
-
-   ```bash
-   git clone https://github.com/yourusername/print-my-bridge.git
-   cd print-my-bridge
-   ```
-
-2. **Install dependencies:**
-
-   ```bash
-   npm install
-   ```
-
-3. **Run in development mode:**
-
-   ```bash
-   npm run tauri dev
-   ```
-
-4. **Build for production:**
-   ```bash
-   npm run tauri build
-   ```
-
-The application will be available in `src-tauri/target/release/`.
-
-## 🎯 Usage
-
-### First Run
-
-1. Launch Print My Bridge
-2. The HTTP server starts automatically on port `9847` (configurable in Settings)
-3. Create your first API token in the **Tokens** page
-4. Configure allowed origins in the **CORS** page
-
-### Managing Printers
-
-Navigate to **Printers** to:
-
-- View all available system printers
-- Set a default printer
-- Test printer connectivity
-- View printer capabilities (color, duplex, paper sizes)
-
-### Creating API Tokens
-
-1. Go to **Tokens** page
-2. Click "Create Token"
-3. Configure:
-   - **Name**: Descriptive name for the token
-   - **Permissions**: Select `print`, `query`, or `admin`
-   - **Expiration**: Set expiration date or choose "Never expires"
-4. **Important**: Copy the token immediately - it won't be shown again!
-
-### Configuring CORS
-
-1. Navigate to **CORS Configuration**
-2. Add allowed origins:
-   - Exact domain: `example.com`
-   - Subdomain wildcard: `*.example.com`
-   - Full origin: `https://app.example.com`
-   - Development: `localhost:3000`
-3. Test origins using the "Test Origin" button
-
-## 🔌 API Reference
-
-### Base URL
-
-```
-http://localhost:9847
+```bash
+npm run tauri build
 ```
 
-### Authentication
+Generated bundles are written under `src-tauri/target/release/bundle/`.
 
-All API requests (except `/health` and `/api/auth/validate`) require a Bearer token:
+## First Run
+
+1. Launch Print My Bridge.
+2. Complete the setup screen to create the first admin token.
+3. Configure allowed origins in CORS.
+4. Use the token from your web application against the local API.
+
+The HTTP server starts on port `9847` by default and can be changed in Settings.
+
+## API
+
+Primary versioned base URL:
+
+```text
+http://localhost:9847/api/v1
+```
+
+Legacy `/api/*` aliases are still present for gradual migration. New integrations should use `/api/v1/*`.
+
+All endpoints except `/health` and `/api/v1/auth/validate` require:
 
 ```http
 Authorization: Bearer YOUR_API_TOKEN
 ```
 
-### Endpoints
-
-#### Health Check
+### Validate Token
 
 ```http
-GET /health
-```
-
-No authentication required. Returns server status.
-
-#### Validate Token
-
-```http
-POST /api/auth/validate
+POST /api/v1/auth/validate
 Content-Type: application/json
 
 {
@@ -187,356 +86,135 @@ Content-Type: application/json
 }
 ```
 
-Returns token validity and permissions.
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "valid": true,
-    "permissions": ["print", "query"],
-    "expires_at": "2025-12-31T23:59:59Z"
-  }
-}
-```
-
-#### List Printers
+### List Printers
 
 ```http
-GET /api/printers
+GET /api/v1/printers
 Authorization: Bearer YOUR_API_TOKEN
 ```
 
-Returns available printers.
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "printers": [
-      {
-        "id": "printer-uuid",
-        "name": "HP LaserJet",
-        "status": "online",
-        "is_default": true,
-        "capabilities": {
-          "color": false,
-          "duplex": true,
-          "paperSizes": ["A4", "Letter"]
-        }
-      }
-    ]
-  }
-}
-```
-
-#### Submit Print Job
+### Submit Print Job
 
 ```http
-POST /api/print
+POST /api/v1/print
 Authorization: Bearer YOUR_API_TOKEN
 Content-Type: application/json
 
 {
   "document": "BASE64_ENCODED_DOCUMENT",
-  "document_type": "pdf",
-  "printer_id": "printer-uuid",
+  "documentType": "pdf",
+  "printerId": "printer-uuid",
   "options": {
     "copies": 1,
     "orientation": "portrait",
+    "paperSize": "A4",
     "color": false,
     "duplex": false
   }
 }
 ```
 
-**Document Types**: `pdf`, `html`, `image`, `text`
+Supported `documentType` values: `pdf`, `image`, `text`, `raw`, `html`.
 
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "job_id": "job-uuid",
-    "status": "queued",
-    "created_at": "2025-01-15T10:30:00Z"
-  }
-}
-```
-
-#### Get Job Status
+### Get Job Status
 
 ```http
-GET /api/jobs/{job_id}
+GET /api/v1/jobs/{jobId}
 Authorization: Bearer YOUR_API_TOKEN
 ```
 
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "job_id": "job-uuid",
-    "status": "completed",
-    "progress": 100,
-    "created_at": "2025-01-15T10:30:00Z",
-    "completed_at": "2025-01-15T10:31:00Z"
-  }
-}
-```
-
-**Job Statuses**: `queued`, `printing`, `completed`, `failed`, `cancelled`
-
-#### Cancel Print Job
+### Cancel Job
 
 ```http
-DELETE /api/jobs/{job_id}
+DELETE /api/v1/jobs/{jobId}
 Authorization: Bearer YOUR_API_TOKEN
 ```
 
-### Example: Printing from JavaScript
+### JavaScript Example
 
 ```javascript
-const apiToken = "your_api_token_here";
-const apiBase = "http://localhost:9847";
+const apiBase = "http://localhost:9847/api/v1";
+const token = "YOUR_API_TOKEN";
 
-// Convert document to base64
-async function printDocument(pdfBlob, printerName) {
-  // Get printers
-  const printersResponse = await fetch(`${apiBase}/api/printers`, {
-    headers: {
-      Authorization: `Bearer ${apiToken}`,
-    },
-  });
-  const { data } = await printersResponse.json();
-
-  // Find printer
-  const printer = data.printers.find((p) => p.name === printerName);
-
-  // Convert blob to base64
-  const reader = new FileReader();
-  const base64Promise = new Promise((resolve) => {
-    reader.onloadend = () => resolve(reader.result.split(",")[1]);
-  });
-  reader.readAsDataURL(pdfBlob);
-  const base64Document = await base64Promise;
-
-  // Submit print job
-  const printResponse = await fetch(`${apiBase}/api/print`, {
+async function submitPdf(base64Pdf, printerId) {
+  const response = await fetch(`${apiBase}/print`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiToken}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      document: base64Document,
-      document_type: "pdf",
-      printer_id: printer.id,
-      options: {
-        copies: 1,
-        orientation: "portrait",
-      },
+      document: base64Pdf,
+      documentType: "pdf",
+      printerId,
+      options: { copies: 1 },
     }),
   });
 
-  const result = await printResponse.json();
-  console.log("Print job created:", result.data.job_id);
-
-  return result.data.job_id;
+  const result = await response.json();
+  return result.data.jobId;
 }
 ```
 
-## ⚙️ Configuration
-
-### Settings
-
-Access via **Settings** page:
-
-| Setting           | Description               | Default  |
-| ----------------- | ------------------------- | -------- |
-| Server Port       | HTTP API port             | 9847     |
-| Auto Start Server | Start server on launch    | true     |
-| Enable Logging    | Application logging       | true     |
-| Log Level         | Verbosity level           | info     |
-| Minimize to Tray  | Minimize instead of close | true     |
-| Check for Updates | Auto-update check         | true     |
-| Max Job History   | Maximum stored jobs       | 100      |
-| Token Expiration  | Default token lifetime    | 365 days |
-
-### Data Storage
+## Settings And Data
 
 Application data is stored in:
 
-- **macOS**: `~/Library/Application Support/com.naturaldevcr.print-my-bridge`
-- **Windows**: `%APPDATA%/com.naturaldevcr.print-my-bridge`
-- **Linux**: `~/.config/com.naturaldevcr.print-my-bridge`
+- macOS: `~/Library/Application Support/print-my-bridge`
+- Windows: `%APPDATA%/print-my-bridge`
+- Linux: `~/.local/share/print-my-bridge` or `$XDG_DATA_HOME/print-my-bridge`
 
-### Export/Import Configuration
+Important files:
 
-Use the **Settings** page to:
+- `printbridge.db`: SQLite database
+- `logs/print-my-bridge.log.YYYY-MM-DD`: rotating application logs
 
-- Export configuration (tokens, CORS, settings) as JSON
-- Import configuration from another instance
-- Reset to factory defaults
+Settings include server port, server auto-start, launch at login, tray behavior, updater checks, log level, job retention, and token expiration defaults.
 
-## 🛠️ Development
+## Release Builds
 
-### Running in Development
+The repository includes `.github/workflows/release.yml` for macOS, Windows, and Linux bundles.
+
+Optional release secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+- `APPLE_CERTIFICATE`
+- `APPLE_CERTIFICATE_PASSWORD`
+- `APPLE_SIGNING_IDENTITY`
+- `APPLE_ID`
+- `APPLE_PASSWORD`
+- `APPLE_TEAM_ID`
+- `WINDOWS_CERTIFICATE`
+- `WINDOWS_CERTIFICATE_PASSWORD`
+- `WINDOWS_CERTIFICATE_THUMBPRINT`
+- `WINDOWS_TIMESTAMP_URL`
+
+Updater artifacts are created only when `TAURI_SIGNING_PRIVATE_KEY` is configured. Local `npm run tauri build` does not require signing secrets.
+
+## Development
 
 ```bash
-# Start frontend dev server and Tauri app
-npm run tauri dev
-
-# Frontend only (Vite dev server)
-npm run dev
-
-# Type checking
-npm run build  # Includes vue-tsc --noEmit
-```
-
-### Project Commands
-
-```bash
-# Install dependencies
 npm install
-
-# Build frontend
+npm run dev
 npm run build
-
-# Preview production build
-npm run preview
-
-# Build Tauri app (production)
-npm run tauri build
-
-# Rust checks
-cd src-tauri
-cargo check      # Type checking
-cargo clippy     # Linting
-cargo test       # Run tests
+npm test -- --run
+cd src-tauri && cargo check && cargo test
 ```
 
-### Code Quality
+Useful source areas:
 
-The project uses:
+- `src/pages`: Vue pages
+- `src/stores`: Pinia stores
+- `src-tauri/src/api.rs`: HTTP API routes
+- `src-tauri/src/db`: SQLite repositories and migrations
+- `src-tauri/src/printing`: platform print backends
 
-- **TypeScript** for type safety
-- **ESLint** for JavaScript/TypeScript linting
-- **Clippy** for Rust linting
-- **Prettier** for code formatting
+## Security Notes
 
-### Adding New Features
+- The HTTP API binds to `127.0.0.1`.
+- Tokens are hashed before storage and are shown only once when created.
+- CORS origins should be kept specific and reviewed regularly.
+- Audit events are available in the Audit page.
 
-1. **Frontend Feature:**
-
-   - Add page in `src/pages/`
-   - Create store in `src/stores/` if needed
-   - Update router in `src/main.ts`
-   - Add navigation in `src/components/Sidebar.vue`
-
-2. **Backend Feature:**
-   - Add logic in appropriate module (`src-tauri/src/`)
-   - Expose Tauri command in `commands.rs`
-   - Register in `main.rs` invoke handler
-   - Add API endpoint in `api.rs` if needed
-
-## 📝 Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/)
-- Extensions:
-  - [Vue - Official](https://marketplace.visualstudio.com/items?itemName=Vue.volar)
-  - [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode)
-  - [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
-  - [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss)
-
-## 🔒 Security Best Practices
-
-1. **Token Management:**
-
-   - Rotate tokens regularly
-   - Use shortest possible expiration times
-   - Never commit tokens to version control
-   - Store tokens securely in your applications
-
-2. **CORS Configuration:**
-
-   - Only allow trusted domains
-   - Use specific origins instead of wildcards when possible
-   - Regularly audit allowed origins
-   - Remove unused domains
-
-3. **Network Security:**
-   - The API binds to `127.0.0.1` (localhost only)
-   - Cannot be accessed from network by default
-   - Use HTTPS reverse proxy if network access needed
-
-## 🐛 Troubleshooting
-
-### Server Won't Start
-
-- Check if port is already in use
-- Try changing port in Settings
-- Check firewall settings
-- Review logs in the application
-
-### Printer Not Found
-
-- Ensure printer is installed and drivers are up to date
-- Check printer status in system settings
-- Refresh printer list in the Printers page
-- Try setting printer as default in system
-
-### CORS Errors
-
-- Verify origin is in allowed list
-- Check origin format (include protocol: `https://`)
-- Test origin using "Test Origin" button
-- Ensure domain is active
-
-### Print Job Fails
-
-- Verify printer is online
-- Check document format is supported
-- Ensure base64 encoding is correct
-- Review error message in Jobs page
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📧 Support
-
-For issues and questions:
-
-- Open an issue on GitHub
-- Check existing documentation
-- Review API examples
-
-## 🙏 Acknowledgments
-
-- Built with [Tauri](https://tauri.app/)
-- UI powered by [Vue 3](https://vuejs.org/)
-- Styled with [Tailwind CSS](https://tailwindcss.com/)
-- Icons from [Heroicons](https://heroicons.com/)
-
----
-
-**Version:** 0.1.0  
-**Author:** Natural Dev CR  
-**Website:** [https://naturaldevcr.com](https://naturaldevcr.com)
+Mobile clients are out of scope for this desktop bridge.

@@ -11,7 +11,9 @@ use axum::{
     routing::{delete, get, post},
     Router,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;
@@ -46,12 +48,17 @@ pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
     let app = Router::new()
         // Authentication endpoints
         .route("/api/auth/validate", post(validate_token_handler))
+        .route("/api/v1/auth/validate", post(validate_token_handler))
         // Printer endpoints
         .route("/api/printers", get(get_printers_handler))
+        .route("/api/v1/printers", get(get_printers_v1_handler))
         // Print job endpoints
         .route("/api/print", post(create_print_job_handler))
+        .route("/api/v1/print", post(create_print_job_v1_handler))
         .route("/api/jobs/{job_id}", get(get_job_status_handler))
         .route("/api/jobs/{job_id}", delete(cancel_job_handler))
+        .route("/api/v1/jobs/{job_id}", get(get_job_status_v1_handler))
+        .route("/api/v1/jobs/{job_id}", delete(cancel_job_handler))
         // Health check
         .route("/health", get(health_check_handler))
         // Add middleware
@@ -141,7 +148,7 @@ async fn auth_middleware(
     let path = request.uri().path().to_string();
 
     // Skip auth for health check and auth validation endpoint
-    if path == "/health" || path == "/api/auth/validate" {
+    if path == "/health" || path == "/api/auth/validate" || path == "/api/v1/auth/validate" {
         return Ok(next.run(request).await);
     }
 
@@ -160,9 +167,13 @@ async fn auth_middleware(
     let token_id = state.find_token_by_value(auth_header).map(|token| token.id);
 
     // Check permissions based on endpoint
-    let required_permission = if path.starts_with("/api/print") {
+    let required_permission = if path.starts_with("/api/print") || path.starts_with("/api/v1/print") {
         "print"
-    } else if path.starts_with("/api/printers") || path.starts_with("/api/jobs") {
+    } else if path.starts_with("/api/printers")
+        || path.starts_with("/api/jobs")
+        || path.starts_with("/api/v1/printers")
+        || path.starts_with("/api/v1/jobs")
+    {
         "query"
     } else {
         "query"
@@ -264,6 +275,34 @@ async fn get_printers_handler(
     Ok(Json(ApiResponse::success(response)))
 }
 
+/// Get printers handler for the versioned camelCase API.
+async fn get_printers_v1_handler(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<V1PrintersResponse>>, StatusCode> {
+    let printers = state.printers.read();
+
+    let api_printers: Vec<V1ApiPrinter> = printers
+        .values()
+        .map(|p| V1ApiPrinter {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            status: format!("{:?}", p.status).to_lowercase(),
+            is_default: p.is_default,
+            capabilities: serde_json::to_value(&p.capabilities)
+                .unwrap_or_default()
+                .as_object()
+                .unwrap_or(&serde_json::Map::new())
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        })
+        .collect();
+
+    Ok(Json(ApiResponse::success(V1PrintersResponse {
+        printers: api_printers,
+    })))
+}
+
 /// Mapea el string `document_type` de la API al enum interno.
 fn parse_document_type(s: &str) -> Option<DocumentType> {
     match s {
@@ -273,6 +312,26 @@ fn parse_document_type(s: &str) -> Option<DocumentType> {
         "text" => Some(DocumentType::Text),
         "raw" => Some(DocumentType::Raw),
         _ => None,
+    }
+}
+
+fn print_options_from_map(opts: HashMap<String, serde_json::Value>) -> PrintOptions {
+    PrintOptions {
+        copies: opts
+            .get("copies")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32),
+        orientation: opts
+            .get("orientation")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        paper_size: opts
+            .get("paperSize")
+            .or_else(|| opts.get("paper_size"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        color: opts.get("color").and_then(|v| v.as_bool()),
+        duplex: opts.get("duplex").and_then(|v| v.as_bool()),
     }
 }
 
@@ -303,22 +362,7 @@ async fn create_print_job_handler(
         document: payload.document.clone(),
         document_data: payload.document, // Use document as document_data for now
         document_type,
-        options: payload.options.map(|opts| PrintOptions {
-            copies: opts
-                .get("copies")
-                .and_then(|v| v.as_u64())
-                .map(|v| v as u32),
-            orientation: opts
-                .get("orientation")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string()),
-            paper_size: opts
-                .get("paper_size")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string()),
-            color: opts.get("color").and_then(|v| v.as_bool()),
-            duplex: opts.get("duplex").and_then(|v| v.as_bool()),
-        }),
+        options: payload.options.map(print_options_from_map),
     };
 
     // Create the print job
@@ -333,6 +377,46 @@ async fn create_print_job_handler(
         }
         Err(e) => {
             warn!("Failed to create print job: {}", e);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+/// Create print job handler for the versioned camelCase API.
+async fn create_print_job_v1_handler(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Json<ApiResponse<V1PrintJobResponse>>, StatusCode> {
+    let token_id = request
+        .extensions()
+        .get::<String>()
+        .cloned()
+        .unwrap_or_else(|| "unknown".to_string());
+
+    let bytes = axum::body::to_bytes(request.into_body(), crate::security::MAX_BODY_BYTES)
+        .await
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let payload: V1ApiPrintRequest =
+        serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let document_type =
+        parse_document_type(&payload.document_type).ok_or(StatusCode::BAD_REQUEST)?;
+
+    let print_request = PrintRequest {
+        printer_id: payload.printer_id,
+        document: payload.document.clone(),
+        document_data: payload.document,
+        document_type,
+        options: payload.options.map(print_options_from_map),
+    };
+
+    match crate::jobs::create_print_job(print_request, Some(token_id), &state).await {
+        Ok(job) => Ok(Json(ApiResponse::success(V1PrintJobResponse {
+            job_id: job.id,
+            status: format!("{:?}", job.status).to_lowercase(),
+            created_at: job.created_at,
+        }))),
+        Err(e) => {
+            warn!("Failed to create v1 print job: {}", e);
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
@@ -362,6 +446,75 @@ async fn get_job_status_handler(
         }
         None => Err(StatusCode::NOT_FOUND),
     }
+}
+
+/// Get job status handler for the versioned camelCase API.
+async fn get_job_status_v1_handler(
+    State(state): State<AppState>,
+    Path(job_id): Path<String>,
+) -> Result<Json<ApiResponse<V1JobStatusResponse>>, StatusCode> {
+    let job = state
+        .db
+        .get_job(&job_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    match job {
+        Some(job) => Ok(Json(ApiResponse::success(V1JobStatusResponse {
+            job_id: job.id,
+            status: format!("{:?}", job.status).to_lowercase(),
+            progress: job.progress,
+            created_at: job.created_at,
+            completed_at: job.completed_at,
+            error_message: job.error_message,
+        }))),
+        None => Err(StatusCode::NOT_FOUND),
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1ApiPrintRequest {
+    #[serde(alias = "printer_id")]
+    printer_id: Option<String>,
+    document: String,
+    #[serde(alias = "document_type")]
+    document_type: String,
+    options: Option<HashMap<String, serde_json::Value>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct V1PrintJobResponse {
+    job_id: String,
+    status: String,
+    created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct V1JobStatusResponse {
+    job_id: String,
+    status: String,
+    progress: f64,
+    created_at: chrono::DateTime<chrono::Utc>,
+    completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    error_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct V1PrintersResponse {
+    printers: Vec<V1ApiPrinter>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct V1ApiPrinter {
+    id: String,
+    name: String,
+    status: String,
+    is_default: bool,
+    capabilities: HashMap<String, serde_json::Value>,
 }
 
 /// Cancel job handler
