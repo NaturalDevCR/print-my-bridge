@@ -1,6 +1,6 @@
 <script setup lang="ts">
 withDefaults(defineProps<{
-  tone?: "neutral" | "success" | "warning" | "danger" | "info";
+  tone?: "neutral" | "success" | "warning" | "danger" | "info" | "brand";
 }>(), {
   tone: "neutral",
 });
@@ -11,6 +11,7 @@ const tones = {
   warning: "bg-amber-500",
   danger: "bg-red-500",
   info: "bg-sky-500",
+  brand: "bg-brand-500",
 };
 </script>
 

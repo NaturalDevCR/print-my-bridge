@@ -5,9 +5,16 @@ import {
   Bars3Icon,
   BellIcon,
   CircleStackIcon,
+  ComputerDesktopIcon,
+  MoonIcon,
+  SunIcon,
 } from "@heroicons/vue/24/outline";
+import { useTheme, type ThemePreference } from "../composables/useTheme";
 import { useSystemStore } from "../stores/system";
 import { useJobStore } from "../stores/jobs";
+import Badge from "./ui/Badge.vue";
+import IconButton from "./ui/IconButton.vue";
+import StatusDot from "./ui/StatusDot.vue";
 
 defineEmits<{
   toggleSidebar: [];
@@ -16,6 +23,7 @@ defineEmits<{
 const route = useRoute();
 const systemStore = useSystemStore();
 const jobStore = useJobStore();
+const { themePreference, resolvedTheme, setThemePreference } = useTheme();
 
 /**
  * Get the current page title based on the route
@@ -48,74 +56,84 @@ const activePrintJobs = computed(() => {
     job.status === 'pending' || job.status === 'printing'
   ).length;
 });
+
+const themeOrder: ThemePreference[] = ["system", "light", "dark"];
+const themeLabel = computed(() => {
+  if (themePreference.value === "system") return `System theme (${resolvedTheme.value})`;
+  return `${themePreference.value} theme`;
+});
+const ThemeIcon = computed(() => {
+  if (themePreference.value === "system") return ComputerDesktopIcon;
+  return resolvedTheme.value === "dark" ? MoonIcon : SunIcon;
+});
+
+function cycleTheme(): void {
+  const currentIndex = themeOrder.indexOf(themePreference.value);
+  setThemePreference(themeOrder[(currentIndex + 1) % themeOrder.length]);
+}
 </script>
 
 <template>
-  <header class="bg-white shadow-sm border-b border-gray-200">
-    <div class="flex items-center justify-between h-16 px-6">
+  <header class="border-b border-[var(--border)] bg-[var(--surface)]">
+    <div class="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
       <!-- Left side -->
-      <div class="flex items-center">
+      <div class="flex min-w-0 items-center gap-3">
         <!-- Mobile menu button -->
-        <button
-          class="lg:hidden p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100"
-          @click="$emit('toggleSidebar')"
-        >
-          <Bars3Icon class="h-6 w-6" />
-        </button>
+        <IconButton class="lg:hidden" label="Open navigation" variant="ghost" @click="$emit('toggleSidebar')">
+          <Bars3Icon class="h-5 w-5" aria-hidden="true" />
+        </IconButton>
         
         <!-- Page title -->
-        <h1 class="ml-4 lg:ml-0 text-2xl font-semibold text-gray-900">
+        <h1 class="truncate text-lg font-semibold text-[var(--text-strong)] sm:text-xl">
           {{ pageTitle }}
         </h1>
       </div>
 
       <!-- Right side -->
-      <div class="flex items-center space-x-4">
+      <div class="flex items-center gap-3">
         <!-- Server status -->
-        <div class="flex items-center space-x-2">
-          <div
-            :class="[
-              'h-2 w-2 rounded-full',
-              serverStatus === 'online' ? 'bg-green-400' : 'bg-red-400',
-            ]"
-          ></div>
-          <span class="text-sm text-gray-600">
+        <StatusDot
+          :tone="serverStatus === 'online' ? 'success' : 'danger'"
+          class="hidden text-sm text-[var(--muted)] sm:inline-flex"
+        >
+          <span class="capitalize">
             Server {{ serverStatus }}
           </span>
-        </div>
+        </StatusDot>
 
         <!-- Active jobs indicator -->
-        <div
-          v-if="activePrintJobs > 0"
-          class="flex items-center space-x-2 px-3 py-1 bg-blue-50 rounded-full"
-        >
-          <CircleStackIcon class="h-4 w-4 text-blue-600" />
-          <span class="text-sm font-medium text-blue-600">
+        <Badge v-if="activePrintJobs > 0" tone="brand" class="hidden gap-1.5 sm:inline-flex">
+          <CircleStackIcon class="h-4 w-4" aria-hidden="true" />
+          <span>
             {{ activePrintJobs }} active job{{ activePrintJobs !== 1 ? 's' : '' }}
           </span>
-        </div>
+        </Badge>
+
+        <IconButton :label="`Switch theme. Current: ${themeLabel}`" variant="ghost" @click="cycleTheme">
+          <component :is="ThemeIcon" class="h-5 w-5" aria-hidden="true" />
+        </IconButton>
 
         <!-- Notifications -->
-        <button class="p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 relative">
-          <BellIcon class="h-6 w-6" />
+        <IconButton label="Notifications" variant="ghost" class="relative">
+          <BellIcon class="h-5 w-5" aria-hidden="true" />
           <!-- Notification badge -->
           <span
             v-if="activePrintJobs > 0"
-            class="absolute -top-1 -right-1 h-4 w-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center"
+            class="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white"
           >
             {{ activePrintJobs > 9 ? '9+' : activePrintJobs }}
           </span>
-        </button>
+        </IconButton>
 
         <!-- System info -->
-        <div class="hidden md:flex items-center space-x-4 text-sm text-gray-600">
-          <div class="flex items-center space-x-1">
+        <div class="hidden items-center gap-4 text-sm text-[var(--muted)] xl:flex">
+          <div class="flex items-center gap-1">
             <span>Port:</span>
-            <span class="font-medium">{{ systemStore.settings.serverPort }}</span>
+            <span class="font-medium text-[var(--text)]">{{ systemStore.settings.serverPort }}</span>
           </div>
-          <div class="flex items-center space-x-1">
+          <div class="flex items-center gap-1">
             <span>Connections:</span>
-            <span class="font-medium">{{ systemStore.status.activeConnections }}</span>
+            <span class="font-medium text-[var(--text)]">{{ systemStore.status.activeConnections }}</span>
           </div>
         </div>
       </div>

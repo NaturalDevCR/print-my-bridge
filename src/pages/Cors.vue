@@ -10,6 +10,13 @@ import {
   DocumentArrowUpIcon,
   DocumentArrowDownIcon,
 } from "@heroicons/vue/24/outline";
+import Badge from "../components/ui/Badge.vue";
+import Button from "../components/ui/Button.vue";
+import Card from "../components/ui/Card.vue";
+import EmptyState from "../components/ui/EmptyState.vue";
+import IconButton from "../components/ui/IconButton.vue";
+import Input from "../components/ui/Input.vue";
+import Modal from "../components/ui/Modal.vue";
 import { useCorsStore } from "../stores/cors";
 import { useDialog } from "../components/ui/dialog/useDialog";
 import { useToast } from "../components/ui/toast/useToast";
@@ -205,13 +212,8 @@ async function testOrigin(): Promise<void> {
   });
 }
 
-/**
- * Get domain status badge class
- */
-function getDomainStatusClass(domain: CorsDomain): string {
-  return domain.isActive
-    ? 'bg-green-100 text-green-800'
-    : 'bg-gray-100 text-gray-800';
+function getDomainStatusTone(domain: CorsDomain): "neutral" | "success" {
+  return domain.isActive ? "success" : "neutral";
 }
 
 /**
@@ -233,347 +235,210 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900">CORS Configuration</h1>
-        <p class="text-gray-600">Manage Cross-Origin Resource Sharing (CORS) policies</p>
+        <h1 class="text-2xl font-semibold text-[var(--text-strong)]">CORS Configuration</h1>
+        <p class="mt-1 text-sm text-[var(--muted)]">Manage cross-origin access to the local API.</p>
       </div>
-      <div class="flex items-center space-x-2">
-        <button
-          class="btn-secondary flex items-center space-x-2"
-          @click="testOrigin"
-        >
-          <CheckCircleIcon class="h-4 w-4" />
-          <span>Test Origin</span>
-        </button>
-        <button
-          class="btn-secondary flex items-center space-x-2"
-          @click="showBulkModal = true"
-        >
-          <PlusIcon class="h-4 w-4" />
-          <span>Bulk Add</span>
-        </button>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="secondary" @click="testOrigin">
+          <CheckCircleIcon class="h-4 w-4" aria-hidden="true" />
+          Test Origin
+        </Button>
+        <Button variant="secondary" @click="showBulkModal = true">
+          <PlusIcon class="h-4 w-4" aria-hidden="true" />
+          Bulk Add
+        </Button>
       </div>
     </div>
 
-    <!-- Statistics -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="card">
-        <div class="flex items-center">
-          <GlobeAltIcon class="h-8 w-8 text-blue-600" />
-          <div class="ml-3">
-            <p class="text-sm font-medium text-gray-600">Total Domains</p>
-            <p class="text-2xl font-bold text-gray-900">{{ corsStore.domainCount }}</p>
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <GlobeAltIcon class="h-8 w-8 text-[var(--muted-strong)]" aria-hidden="true" />
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">Total Domains</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">{{ corsStore.domainCount }}</p>
           </div>
         </div>
-      </div>
-      
-      <div class="card">
-        <div class="flex items-center">
-          <CheckCircleIcon class="h-8 w-8 text-green-600" />
-          <div class="ml-3">
-            <p class="text-sm font-medium text-gray-600">Active Domains</p>
-            <p class="text-2xl font-bold text-gray-900">{{ corsStore.activeDomainCount }}</p>
+      </Card>
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <CheckCircleIcon class="h-8 w-8 text-emerald-500" aria-hidden="true" />
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">Active Domains</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">{{ corsStore.activeDomainCount }}</p>
           </div>
         </div>
-      </div>
-      
-      <div class="card">
-        <div class="flex items-center">
-          <XCircleIcon class="h-8 w-8 text-gray-600" />
-          <div class="ml-3">
-            <p class="text-sm font-medium text-gray-600">Inactive Domains</p>
-            <p class="text-2xl font-bold text-gray-900">{{ corsStore.inactiveDomains.length }}</p>
+      </Card>
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <XCircleIcon class="h-8 w-8 text-[var(--muted-strong)]" aria-hidden="true" />
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">Inactive Domains</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">{{ corsStore.inactiveDomains.length }}</p>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
 
-    <!-- Add Domain Form -->
-    <div class="card">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-medium text-gray-900">Add New Domain</h3>
+    <Card>
+      <div class="border-b border-[var(--border)] px-5 py-4">
+        <h2 class="text-base font-semibold text-[var(--text-strong)]">Add New Domain</h2>
       </div>
-      
-      <div class="p-6">
-        <form @submit.prevent="addDomain" class="flex items-end space-x-4">
-          <div class="flex-1">
-            <label for="newDomain" class="block text-sm font-medium text-gray-700 mb-1">
-              Domain or Origin
-            </label>
-            <input
-              id="newDomain"
-              v-model="newDomain"
-              type="text"
-              class="input-field"
-              placeholder="e.g., example.com, *.example.com, https://app.example.com"
-            />
-            <p class="mt-1 text-xs text-gray-500">
-              Supports wildcards (*.example.com) and specific origins (https://app.example.com)
-            </p>
-          </div>
-          <button type="submit" class="btn-primary">
-            Add Domain
-          </button>
-        </form>
-      </div>
-    </div>
+      <form class="flex flex-col gap-4 p-5 lg:flex-row lg:items-end" @submit.prevent="addDomain">
+        <Input
+          id="newDomain"
+          v-model="newDomain"
+          class="flex-1"
+          label="Domain or Origin"
+          placeholder="example.com, *.example.com, https://app.example.com"
+          hint="Supports wildcards and specific origins."
+        />
+        <Button type="submit">Add Domain</Button>
+      </form>
+    </Card>
 
-    <!-- Domain List -->
-    <div class="card">
-      <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-        <h3 class="text-lg font-medium text-gray-900">Configured Domains</h3>
-        <div class="flex items-center space-x-2">
-          <button
-            class="btn-secondary text-sm flex items-center space-x-1"
-            @click="showImportModal = true"
-          >
-            <DocumentArrowUpIcon class="h-4 w-4" />
-            <span>Import</span>
-          </button>
-          <button
-            class="btn-secondary text-sm flex items-center space-x-1"
-            @click="exportConfiguration"
-          >
-            <DocumentArrowDownIcon class="h-4 w-4" />
-            <span>Export</span>
-          </button>
-          <button
-            class="text-red-600 hover:text-red-700 text-sm font-medium"
-            @click="resetToDefaults"
-          >
-            Reset to Defaults
-          </button>
+    <Card>
+      <div class="flex flex-col gap-3 border-b border-[var(--border)] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+        <h2 class="text-base font-semibold text-[var(--text-strong)]">Configured Domains</h2>
+        <div class="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" @click="showImportModal = true">
+            <DocumentArrowUpIcon class="h-4 w-4" aria-hidden="true" />
+            Import
+          </Button>
+          <Button size="sm" variant="secondary" @click="exportConfiguration">
+            <DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" />
+            Export
+          </Button>
+          <Button size="sm" variant="danger" @click="resetToDefaults">Reset</Button>
         </div>
       </div>
-      
-      <div v-if="corsStore.domains.length === 0" class="p-6 text-center">
-        <GlobeAltIcon class="mx-auto h-12 w-12 text-gray-400" />
-        <p class="mt-2 text-sm text-gray-500">No domains configured</p>
-        <p class="text-xs text-gray-400">Add domains to control CORS access</p>
+
+      <div v-if="corsStore.domains.length === 0" class="p-5">
+        <EmptyState title="No domains configured" description="Add domains to control CORS access.">
+          <template #icon>
+            <GlobeAltIcon class="h-6 w-6" aria-hidden="true" />
+          </template>
+        </EmptyState>
       </div>
-      
-      <div v-else class="divide-y divide-gray-200">
+
+      <div v-else class="divide-y divide-[var(--border)]">
         <div
           v-for="domain in corsStore.domains"
           :key="domain.id"
-          class="p-6 hover:bg-gray-50 transition-colors duration-200"
+          class="p-5 transition-colors hover:bg-[var(--surface-muted)]"
         >
-          <div class="flex items-center justify-between">
-            <div class="flex-1">
-              <div class="flex items-center space-x-3">
-                <h4 class="text-lg font-medium text-gray-900 font-mono">{{ domain.domain }}</h4>
-                <span
-                  :class="[
-                    'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
-                    getDomainStatusClass(domain),
-                  ]"
-                >
-                  <component
-                    :is="domain.isActive ? CheckCircleIcon : XCircleIcon"
-                    class="mr-1.5 h-3 w-3"
-                  />
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="truncate font-mono text-base font-semibold text-[var(--text-strong)]">{{ domain.domain }}</h3>
+                <Badge :tone="getDomainStatusTone(domain)">
+                  <component :is="domain.isActive ? CheckCircleIcon : XCircleIcon" class="mr-1 h-3 w-3" aria-hidden="true" />
                   {{ domain.isActive ? 'Active' : 'Inactive' }}
-                </span>
+                </Badge>
               </div>
-              
-              <p class="mt-1 text-sm text-gray-600">
-                Added: {{ formatDate(domain.createdAt) }}
-              </p>
+              <p class="mt-1 text-sm text-[var(--muted)]">Added: {{ formatDate(domain.createdAt) }}</p>
             </div>
-            
-            <!-- Actions -->
-            <div class="flex items-center space-x-2">
-              <button
-                :class="[
-                  'text-sm font-medium px-3 py-1 rounded-md transition-colors duration-200',
-                  domain.isActive
-                    ? 'text-red-600 hover:text-red-700 hover:bg-red-50'
-                    : 'text-green-600 hover:text-green-700 hover:bg-green-50',
-                ]"
-                @click="toggleDomain(domain)"
-              >
+
+            <div class="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" @click="toggleDomain(domain)">
                 {{ domain.isActive ? 'Deactivate' : 'Activate' }}
-              </button>
-              
-              <button
-                class="text-red-600 hover:text-red-700 p-2 rounded-md hover:bg-red-50"
-                @click="removeDomain(domain)"
-              >
-                <TrashIcon class="h-4 w-4" />
-              </button>
+              </Button>
+              <IconButton label="Remove domain" variant="ghost" size="sm" @click="removeDomain(domain)">
+                <TrashIcon class="h-4 w-4 text-red-500" aria-hidden="true" />
+              </IconButton>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </Card>
 
-    <!-- CORS Information -->
-    <div class="card">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-medium text-gray-900">CORS Information</h3>
+    <Card>
+      <div class="border-b border-[var(--border)] px-5 py-4">
+        <h2 class="text-base font-semibold text-[var(--text-strong)]">CORS Information</h2>
       </div>
-      
-      <div class="p-6 space-y-4">
-        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <div class="flex items-start">
-            <GlobeAltIcon class="h-5 w-5 text-blue-400 mt-0.5" />
-            <div class="ml-3">
-              <p class="text-sm font-medium text-blue-800">
-                About CORS Configuration
-              </p>
-              <p class="text-sm text-blue-700 mt-1">
-                CORS (Cross-Origin Resource Sharing) controls which web origins can access your Print My Bridge API. 
-                Only domains listed here will be able to make requests to your local printing service.
+
+      <div class="space-y-5 p-5">
+        <div class="rounded-[var(--radius-card)] border border-brand-500/20 bg-brand-500/10 p-4">
+          <div class="flex items-start gap-3">
+            <GlobeAltIcon class="mt-0.5 h-5 w-5 text-brand-600 dark:text-brand-300" aria-hidden="true" />
+            <div>
+              <p class="text-sm font-semibold text-[var(--text-strong)]">About CORS Configuration</p>
+              <p class="mt-1 text-sm leading-6 text-[var(--muted)]">
+                CORS controls which web origins can access the Print My Bridge API.
               </p>
             </div>
           </div>
         </div>
-        
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+
+        <div class="grid grid-cols-1 gap-5 text-sm md:grid-cols-2">
           <div>
-            <h4 class="font-medium text-gray-900 mb-2">Supported Formats:</h4>
-            <ul class="space-y-1 text-gray-600">
-              <li><code class="bg-gray-100 px-1 rounded">example.com</code> - Exact domain match</li>
-              <li><code class="bg-gray-100 px-1 rounded">*.example.com</code> - Wildcard subdomain match</li>
-              <li><code class="bg-gray-100 px-1 rounded">https://app.example.com</code> - Full origin match</li>
-              <li><code class="bg-gray-100 px-1 rounded">localhost</code> - Local development</li>
-              <li><code class="bg-gray-100 px-1 rounded">*</code> - Allow all origins (not recommended)</li>
+            <h3 class="mb-2 font-semibold text-[var(--text-strong)]">Supported Formats</h3>
+            <ul class="space-y-2 text-[var(--muted)]">
+              <li><code class="rounded bg-[var(--surface-muted)] px-1 font-mono">example.com</code> exact domain match</li>
+              <li><code class="rounded bg-[var(--surface-muted)] px-1 font-mono">*.example.com</code> wildcard subdomain match</li>
+              <li><code class="rounded bg-[var(--surface-muted)] px-1 font-mono">https://app.example.com</code> full origin match</li>
+              <li><code class="rounded bg-[var(--surface-muted)] px-1 font-mono">localhost</code> local development</li>
+              <li><code class="rounded bg-[var(--surface-muted)] px-1 font-mono">*</code> allow all origins</li>
             </ul>
           </div>
-          
+
           <div>
-            <h4 class="font-medium text-gray-900 mb-2">Security Notes:</h4>
-            <ul class="space-y-1 text-gray-600">
-              <li>• Only add trusted domains to prevent unauthorized access</li>
-              <li>• Wildcards should be used carefully in production</li>
-              <li>• localhost and 127.0.0.1 are automatically allowed for development</li>
-              <li>• Inactive domains are ignored by the CORS policy</li>
+            <h3 class="mb-2 font-semibold text-[var(--text-strong)]">Security Notes</h3>
+            <ul class="space-y-2 text-[var(--muted)]">
+              <li>Only add trusted domains.</li>
+              <li>Use wildcards carefully in production.</li>
+              <li>Localhost and 127.0.0.1 remain available for development.</li>
+              <li>Inactive domains are ignored by policy checks.</li>
             </ul>
           </div>
         </div>
       </div>
-    </div>
+    </Card>
 
-    <!-- Bulk Add Modal -->
-    <div
-      v-if="showBulkModal"
-      class="fixed inset-0 z-50 overflow-y-auto"
-      @click="showBulkModal = false"
-    >
-      <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-        <div class="fixed inset-0 bg-gray-500/75 transition-opacity"></div>
-        
-        <div
-          class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full"
-          @click.stop
-        >
-          <form @submit.prevent="addBulkDomains">
-            <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-              <div class="flex items-center mb-4">
-                <PlusIcon class="h-8 w-8 text-blue-600" />
-                <h3 class="ml-3 text-lg font-medium text-gray-900">
-                  Add Multiple Domains
-                </h3>
-              </div>
-              
-              <div>
-                <label for="bulkDomains" class="block text-sm font-medium text-gray-700 mb-2">
-                  Domains (one per line)
-                </label>
-                <textarea
-                  id="bulkDomains"
-                  v-model="bulkDomains"
-                  rows="8"
-                  class="input-field"
-                  placeholder="example.com&#10;*.example.com&#10;https://app.example.com&#10;localhost:3000"
-                ></textarea>
-                <p class="mt-1 text-xs text-gray-500">
-                  Enter one domain per line. Supports all formats mentioned above.
-                </p>
-              </div>
-            </div>
-            
-            <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-              <button
-                type="submit"
-                :disabled="loading"
-                class="btn-primary w-full sm:w-auto sm:ml-3"
-              >
-                {{ loading ? 'Adding...' : 'Add Domains' }}
-              </button>
-              <button
-                type="button"
-                class="btn-secondary w-full sm:w-auto mt-3 sm:mt-0"
-                @click="showBulkModal = false"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+    <Modal :open="showBulkModal" title="Add Multiple Domains" size="lg" @close="showBulkModal = false">
+      <form class="space-y-4" @submit.prevent="addBulkDomains">
+        <label class="grid gap-2 text-sm font-medium text-[var(--text)]" for="bulkDomains">
+          Domains (one per line)
+          <textarea
+            id="bulkDomains"
+            v-model="bulkDomains"
+            rows="8"
+            class="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-brand-500 focus:ring-2 focus:ring-[var(--ring)]"
+            placeholder="example.com&#10;*.example.com&#10;https://app.example.com&#10;localhost:3000"
+          />
+          <span class="text-xs text-[var(--muted)]">Enter one domain per line.</span>
+        </label>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <Button variant="secondary" @click="showBulkModal = false">Cancel</Button>
+          <Button :loading="loading" :disabled="loading" @click="addBulkDomains">Add Domains</Button>
         </div>
-      </div>
-    </div>
+      </template>
+    </Modal>
 
-    <!-- Import Modal -->
-    <div
-      v-if="showImportModal"
-      class="fixed inset-0 z-50 overflow-y-auto"
-      @click="showImportModal = false"
-    >
-      <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-        <div class="fixed inset-0 bg-gray-500/75 transition-opacity"></div>
-        
-        <div
-          class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full"
-          @click.stop
-        >
-          <form @submit.prevent="importConfiguration">
-            <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-              <div class="flex items-center mb-4">
-                <DocumentArrowUpIcon class="h-8 w-8 text-blue-600" />
-                <h3 class="ml-3 text-lg font-medium text-gray-900">
-                  Import Configuration
-                </h3>
-              </div>
-              
-              <div>
-                <label for="importData" class="block text-sm font-medium text-gray-700 mb-2">
-                  Configuration Data (JSON)
-                </label>
-                <textarea
-                  id="importData"
-                  v-model="importData"
-                  rows="10"
-                  class="input-field font-mono text-sm"
-                  placeholder="Paste exported configuration JSON here..."
-                ></textarea>
-                <p class="mt-1 text-xs text-gray-500">
-                  Paste the JSON configuration exported from another Print My Bridge instance.
-                </p>
-              </div>
-            </div>
-            
-            <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-              <button
-                type="submit"
-                :disabled="loading"
-                class="btn-primary w-full sm:w-auto sm:ml-3"
-              >
-                {{ loading ? 'Importing...' : 'Import Configuration' }}
-              </button>
-              <button
-                type="button"
-                class="btn-secondary w-full sm:w-auto mt-3 sm:mt-0"
-                @click="showImportModal = false"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+    <Modal :open="showImportModal" title="Import Configuration" size="lg" @close="showImportModal = false">
+      <form class="space-y-4" @submit.prevent="importConfiguration">
+        <label class="grid gap-2 text-sm font-medium text-[var(--text)]" for="importData">
+          Configuration Data (JSON)
+          <textarea
+            id="importData"
+            v-model="importData"
+            rows="10"
+            class="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-mono text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-brand-500 focus:ring-2 focus:ring-[var(--ring)]"
+            placeholder="Paste exported configuration JSON here..."
+          />
+          <span class="text-xs text-[var(--muted)]">Paste JSON exported from another Print My Bridge instance.</span>
+        </label>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <Button variant="secondary" @click="showImportModal = false">Cancel</Button>
+          <Button :loading="loading" :disabled="loading" @click="importConfiguration">Import Configuration</Button>
         </div>
-      </div>
-    </div>
+      </template>
+    </Modal>
   </div>
 </template>

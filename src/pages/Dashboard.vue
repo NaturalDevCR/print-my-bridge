@@ -12,6 +12,11 @@ import {
   ArrowPathIcon,
   XMarkIcon,
 } from "@heroicons/vue/24/outline";
+import Badge from "../components/ui/Badge.vue";
+import Button from "../components/ui/Button.vue";
+import Card from "../components/ui/Card.vue";
+import EmptyState from "../components/ui/EmptyState.vue";
+import StatusDot from "../components/ui/StatusDot.vue";
 import { useSystemStore } from "../stores/system";
 import { usePrinterStore } from "../stores/printers";
 import { useTokenStore } from "../stores/tokens";
@@ -67,6 +72,18 @@ function formatUptime(seconds: number): string {
   } else {
     return `${secs}s`;
   }
+}
+
+function getJobTone(status: string): "neutral" | "success" | "warning" | "danger" | "info" | "brand" {
+  const tones = {
+    completed: "success",
+    failed: "danger",
+    printing: "brand",
+    cancelled: "neutral",
+    pending: "warning",
+    queued: "warning",
+  } as const;
+  return tones[status as keyof typeof tones] || "neutral";
 }
 
 /**
@@ -140,362 +157,226 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p class="text-gray-600">System overview and status monitoring</p>
+        <h1 class="text-2xl font-semibold text-[var(--text-strong)]">Dashboard</h1>
+        <p class="mt-1 text-sm text-[var(--muted)]">System overview and status monitoring.</p>
       </div>
-      <div class="flex items-center space-x-3">
-        <!-- Server Controls -->
-        <div class="flex items-center space-x-2 bg-white rounded-lg shadow px-4 py-2 border">
-          <div class="flex items-center space-x-2">
-            <div
-              :class="[
-                'h-2 w-2 rounded-full',
-                stats.server.status === 'online' ? 'bg-green-400' : 'bg-red-400'
-              ]"
-            ></div>
-            <span class="text-sm font-medium text-gray-700">
+
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Card class="px-4 py-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <StatusDot :tone="stats.server.status === 'online' ? 'success' : 'danger'" class="text-sm font-medium">
               Server {{ stats.server.status === 'online' ? 'Online' : 'Offline' }}
-            </span>
-          </div>
-          
-          <div class="h-4 w-px bg-gray-300"></div>
-          
-          <!-- Server Control Buttons -->
-          <div class="flex items-center space-x-2">
-            <!-- Start Server Button (when offline) -->
-            <button
+            </StatusDot>
+            <div class="h-5 w-px bg-[var(--border)]" />
+            <Button
               v-if="!systemStore.isServerRunning"
-              :disabled="systemStore.loading"
+              size="sm"
+              :loading="systemStore.loading"
               @click="startServer"
-              class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              <PlayIcon v-if="!systemStore.loading" class="h-3 w-3 mr-1" />
-              <ArrowPathIcon v-else class="h-3 w-3 mr-1 animate-spin" />
-              {{ systemStore.loading ? 'Starting...' : 'Start' }}
-            </button>
-            
-            <!-- Stop and Restart Buttons (when online) -->
+              <PlayIcon class="h-4 w-4" aria-hidden="true" />
+              Start
+            </Button>
             <template v-else>
-              <button
-                :disabled="systemStore.loading"
-                @click="restartServer"
-                class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <ArrowPathIcon :class="['h-3 w-3 mr-1', systemStore.loading ? 'animate-spin' : '']" />
-                {{ systemStore.loading ? 'Restarting...' : 'Restart' }}
-              </button>
-              
-              <button
-                :disabled="systemStore.loading"
-                @click="stopServer"
-                class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <XMarkIcon v-if="!systemStore.loading" class="h-3 w-3 mr-1" />
-                <ArrowPathIcon v-else class="h-3 w-3 mr-1 animate-spin" />
-                {{ systemStore.loading ? 'Stopping...' : 'Stop' }}
-              </button>
+              <Button size="sm" variant="secondary" :loading="systemStore.loading" @click="restartServer">
+                <ArrowPathIcon class="h-4 w-4" aria-hidden="true" />
+                Restart
+              </Button>
+              <Button size="sm" variant="danger" :loading="systemStore.loading" @click="stopServer">
+                <XMarkIcon class="h-4 w-4" aria-hidden="true" />
+                Stop
+              </Button>
             </template>
           </div>
-        </div>
-        
-        <!-- Error Display -->
-        <div v-if="systemStore.error" class="bg-white rounded-lg shadow px-4 py-2 border border-red-200 bg-red-50">
-          <div class="flex items-center">
-            <ExclamationTriangleIcon class="h-4 w-4 text-red-400 mr-2" />
-            <p class="text-sm text-red-800">{{ systemStore.error }}</p>
-            <button 
-              @click="systemStore.clearError()"
-              class="ml-auto text-red-400 hover:text-red-600"
-            >
-              <XMarkIcon class="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-        
+        </Card>
 
-        
-        <button
-          :disabled="refreshing"
-          class="btn-primary flex items-center space-x-2"
-          @click="refreshDashboard"
-        >
-          <svg
-            :class="['h-4 w-4', refreshing ? 'animate-spin' : '']"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-            />
-          </svg>
-          <span>{{ refreshing ? 'Refreshing...' : 'Refresh' }}</span>
-        </button>
+        <Button :loading="refreshing" @click="refreshDashboard">
+          <ArrowPathIcon class="h-4 w-4" aria-hidden="true" />
+          Refresh
+        </Button>
       </div>
     </div>
 
-    <!-- Status Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      <!-- Server Status -->
-      <div class="card">
-        <div class="flex items-center">
-          <div class="flex-shrink-0">
-            <div
-              :class="[
-                'h-8 w-8 rounded-full flex items-center justify-center',
-                stats.server.status === 'online'
-                  ? 'bg-green-100 text-green-600'
-                  : 'bg-red-100 text-red-600',
-              ]"
-            >
-              <CircleStackIcon class="h-5 w-5" />
-            </div>
+    <div
+      v-if="systemStore.error"
+      class="rounded-[var(--radius-card)] border border-red-500/25 bg-red-500/10 p-4 text-red-900 dark:text-red-200"
+    >
+      <div class="flex items-start gap-3">
+        <ExclamationTriangleIcon class="mt-0.5 h-5 w-5" aria-hidden="true" />
+        <p class="min-w-0 flex-1 text-sm">{{ systemStore.error }}</p>
+        <Button size="sm" variant="ghost" @click="systemStore.clearError()">Dismiss</Button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)]">
+            <CircleStackIcon class="h-5 w-5 text-[var(--muted-strong)]" aria-hidden="true" />
           </div>
-          <div class="ml-4">
-            <p class="text-sm font-medium text-gray-600">Server Status</p>
-            <p class="text-2xl font-bold text-gray-900">
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">Server Status</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">
               {{ stats.server.status === 'online' ? 'Online' : 'Offline' }}
             </p>
-            <p class="text-xs text-gray-500">
-              Port {{ stats.server.port }} • {{ stats.server.connections }} connections
-            </p>
+            <p class="text-xs text-[var(--muted)]">Port {{ stats.server.port }} / {{ stats.server.connections }} connections</p>
           </div>
         </div>
-      </div>
+      </Card>
 
-      <!-- Printers -->
-      <div class="card">
-        <div class="flex items-center">
-          <div class="flex-shrink-0">
-            <div class="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
-              <PrinterIcon class="h-5 w-5 text-blue-600" />
-            </div>
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)]">
+            <PrinterIcon class="h-5 w-5 text-[var(--muted-strong)]" aria-hidden="true" />
           </div>
-          <div class="ml-4">
-            <p class="text-sm font-medium text-gray-600">Printers</p>
-            <p class="text-2xl font-bold text-gray-900">{{ stats.printers.online }}/{{ stats.printers.total }}</p>
-            <p class="text-xs text-gray-500">{{ stats.printers.online }} online</p>
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">Printers</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">{{ stats.printers.online }}/{{ stats.printers.total }}</p>
+            <p class="text-xs text-[var(--muted)]">{{ stats.printers.online }} online</p>
           </div>
         </div>
-      </div>
+      </Card>
 
-      <!-- API Tokens -->
-      <div class="card">
-        <div class="flex items-center">
-          <div class="flex-shrink-0">
-            <div class="h-8 w-8 bg-purple-100 rounded-full flex items-center justify-center">
-              <KeyIcon class="h-5 w-5 text-purple-600" />
-            </div>
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)]">
+            <KeyIcon class="h-5 w-5 text-[var(--muted-strong)]" aria-hidden="true" />
           </div>
-          <div class="ml-4">
-            <p class="text-sm font-medium text-gray-600">API Tokens</p>
-            <p class="text-2xl font-bold text-gray-900">{{ stats.tokens.active }}</p>
-            <p class="text-xs text-gray-500">
-              {{ stats.tokens.expired }} expired
-            </p>
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">API Tokens</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">{{ stats.tokens.active }}</p>
+            <p class="text-xs text-[var(--muted)]">{{ stats.tokens.expired }} expired</p>
           </div>
         </div>
-      </div>
+      </Card>
 
-      <!-- Print Jobs -->
-      <div class="card">
-        <div class="flex items-center">
-          <div class="flex-shrink-0">
-            <div class="h-8 w-8 bg-yellow-100 rounded-full flex items-center justify-center">
-              <ClockIcon class="h-5 w-5 text-yellow-600" />
-            </div>
+      <Card class="p-4">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 place-items-center rounded-[var(--radius-control)] bg-[var(--surface-muted)]">
+            <ClockIcon class="h-5 w-5 text-[var(--muted-strong)]" aria-hidden="true" />
           </div>
-          <div class="ml-4">
-            <p class="text-sm font-medium text-gray-600">Print Jobs</p>
-            <p class="text-2xl font-bold text-gray-900">{{ stats.jobs.active }}</p>
-            <p class="text-xs text-gray-500">{{ stats.jobs.active }} active</p>
+          <div>
+            <p class="text-sm font-medium text-[var(--muted)]">Active Jobs</p>
+            <p class="text-2xl font-semibold text-[var(--text-strong)]">{{ stats.jobs.active }}</p>
+            <p class="text-xs text-[var(--muted)]">{{ stats.jobs.total }} total jobs</p>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
 
-    <!-- Main Content Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <!-- Recent Print Jobs -->
-      <div class="card">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-medium text-gray-900">Recent Print Jobs</h3>
-          <router-link
-            to="/jobs"
-            class="text-sm text-blue-600 hover:text-blue-700"
-          >
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <Card class="p-5">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <h2 class="text-base font-semibold text-[var(--text-strong)]">Recent Print Jobs</h2>
+          <router-link class="text-sm font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300" to="/jobs">
             View all
           </router-link>
         </div>
-        
-        <div v-if="jobStore.recentJobs.length === 0" class="text-center py-8">
-          <CircleStackIcon class="mx-auto h-12 w-12 text-gray-400" />
-          <p class="mt-2 text-sm text-gray-500">No print jobs yet</p>
-        </div>
-        
+
+        <EmptyState
+          v-if="jobStore.recentJobs.length === 0"
+          title="No print jobs yet"
+          description="Submitted jobs will appear here as the bridge processes them."
+        >
+          <template #icon>
+            <CircleStackIcon class="h-6 w-6" aria-hidden="true" />
+          </template>
+        </EmptyState>
+
         <div v-else class="space-y-3">
           <div
             v-for="job in jobStore.recentJobs.slice(0, 5)"
             :key="job.id"
-            class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+            class="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3"
           >
-            <div class="flex items-center space-x-3">
-              <div
-                :class="[
-                  'h-2 w-2 rounded-full',
-                  job.status === 'completed'
-                    ? 'bg-green-400'
-                    : job.status === 'failed'
-                    ? 'bg-red-400'
-                    : job.status === 'printing'
-                    ? 'bg-blue-400'
-                    : 'bg-yellow-400',
-                ]"
-              ></div>
-              <div>
-                <p class="text-sm font-medium text-gray-900">
+            <div class="flex min-w-0 items-center gap-3">
+              <StatusDot :tone="getJobTone(job.status)" />
+              <div class="min-w-0">
+                <p class="truncate text-sm font-medium text-[var(--text-strong)]">
                   {{ job.documentType.toUpperCase() }} Document
                 </p>
-                <p class="text-xs text-gray-500">
+                <p class="text-xs text-[var(--muted)]">
                   {{ new Date(job.createdAt).toLocaleString() }}
                 </p>
               </div>
             </div>
-            <span
-              :class="[
-                'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
-                job.status === 'completed'
-                  ? 'bg-green-100 text-green-800'
-                  : job.status === 'failed'
-                  ? 'bg-red-100 text-red-800'
-                  : job.status === 'printing'
-                  ? 'bg-blue-100 text-blue-800'
-                  : job.status === 'cancelled'
-                  ? 'bg-gray-100 text-gray-800'
-                  : 'bg-yellow-100 text-yellow-800',
-              ]"
-            >
-              {{ job.status }}
-            </span>
+            <Badge :tone="getJobTone(job.status)">{{ job.status }}</Badge>
           </div>
         </div>
-      </div>
+      </Card>
 
-      <!-- System Information -->
-      <div class="card">
-        <h3 class="text-lg font-medium text-gray-900 mb-4">System Information</h3>
-        
+      <Card class="p-5">
+        <h2 class="mb-4 text-base font-semibold text-[var(--text-strong)]">System Information</h2>
+
         <div class="space-y-4">
-          <!-- Server Uptime -->
-          <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <ClockIcon class="h-5 w-5 text-gray-400" />
-              <span class="text-sm text-gray-600">Uptime</span>
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2 text-sm text-[var(--muted)]">
+              <ClockIcon class="h-5 w-5" aria-hidden="true" />
+              <span>Uptime</span>
             </div>
-            <span class="text-sm font-medium text-gray-900">
-              {{ formatUptime(stats.server.uptime) }}
-            </span>
+            <span class="text-sm font-medium text-[var(--text-strong)]">{{ formatUptime(stats.server.uptime) }}</span>
           </div>
 
-          <!-- Default Printer -->
-          <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <PrinterIcon class="h-5 w-5 text-gray-400" />
-              <span class="text-sm text-gray-600">Default Printer</span>
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2 text-sm text-[var(--muted)]">
+              <PrinterIcon class="h-5 w-5" aria-hidden="true" />
+              <span>Default Printer</span>
             </div>
-            <span class="text-sm font-medium text-gray-900">
-              {{ stats.printers.default }}
-            </span>
+            <span class="truncate text-sm font-medium text-[var(--text-strong)]">{{ stats.printers.default }}</span>
           </div>
 
-          <!-- Job Statistics -->
-          <div class="border-t pt-4">
-            <h4 class="text-sm font-medium text-gray-900 mb-3">Job Statistics</h4>
-            <div class="grid grid-cols-3 gap-4">
-              <div class="text-center">
-                <div class="flex items-center justify-center mb-1">
-                  <CheckCircleIcon class="h-5 w-5 text-green-500" />
-                </div>
-                <p class="text-lg font-bold text-gray-900">{{ stats.jobs.completed }}</p>
-                <p class="text-xs text-gray-500">Completed</p>
+          <div class="border-t border-[var(--border)] pt-4">
+            <h3 class="mb-3 text-sm font-semibold text-[var(--text-strong)]">Job Statistics</h3>
+            <div class="grid grid-cols-3 gap-3">
+              <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3 text-center">
+                <CheckCircleIcon class="mx-auto mb-1 h-5 w-5 text-emerald-500" aria-hidden="true" />
+                <p class="text-lg font-semibold text-[var(--text-strong)]">{{ stats.jobs.completed }}</p>
+                <p class="text-xs text-[var(--muted)]">Completed</p>
               </div>
-              <div class="text-center">
-                <div class="flex items-center justify-center mb-1">
-                  <ClockIcon class="h-5 w-5 text-yellow-500" />
-                </div>
-                <p class="text-lg font-bold text-gray-900">{{ stats.jobs.active }}</p>
-                <p class="text-xs text-gray-500">Active</p>
+              <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3 text-center">
+                <ClockIcon class="mx-auto mb-1 h-5 w-5 text-amber-500" aria-hidden="true" />
+                <p class="text-lg font-semibold text-[var(--text-strong)]">{{ stats.jobs.active }}</p>
+                <p class="text-xs text-[var(--muted)]">Active</p>
               </div>
-              <div class="text-center">
-                <div class="flex items-center justify-center mb-1">
-                  <XCircleIcon class="h-5 w-5 text-red-500" />
-                </div>
-                <p class="text-lg font-bold text-gray-900">{{ stats.jobs.failed }}</p>
-                <p class="text-xs text-gray-500">Failed</p>
+              <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3 text-center">
+                <XCircleIcon class="mx-auto mb-1 h-5 w-5 text-red-500" aria-hidden="true" />
+                <p class="text-lg font-semibold text-[var(--text-strong)]">{{ stats.jobs.failed }}</p>
+                <p class="text-xs text-[var(--muted)]">Failed</p>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
 
-    <!-- Alerts and Notifications -->
     <div v-if="stats.tokens.expired > 0 || stats.printers.online === 0" class="space-y-3">
-      <!-- Expired Tokens Alert -->
       <div
         v-if="stats.tokens.expired > 0"
-        class="bg-yellow-50 border border-yellow-200 rounded-lg p-4"
+        class="rounded-[var(--radius-card)] border border-amber-500/25 bg-amber-500/10 p-4 text-amber-900 dark:text-amber-200"
       >
-        <div class="flex items-center">
-          <ExclamationTriangleIcon class="h-5 w-5 text-yellow-400" />
-          <div class="ml-3">
-            <p class="text-sm font-medium text-yellow-800">
-              {{ stats.tokens.expired }} API token{{ stats.tokens.expired !== 1 ? 's' : '' }} expired
-            </p>
-            <p class="text-sm text-yellow-700">
-              Consider removing or regenerating expired tokens.
-            </p>
+        <div class="flex items-center gap-3">
+          <ExclamationTriangleIcon class="h-5 w-5" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold">{{ stats.tokens.expired }} API token{{ stats.tokens.expired !== 1 ? 's' : '' }} expired</p>
+            <p class="text-sm">Consider removing or regenerating expired tokens.</p>
           </div>
-          <div class="ml-auto">
-            <router-link
-              to="/tokens"
-              class="text-sm font-medium text-yellow-800 hover:text-yellow-900"
-            >
-              Manage tokens →
-            </router-link>
-          </div>
+          <router-link class="text-sm font-semibold hover:underline" to="/tokens">Manage tokens</router-link>
         </div>
       </div>
 
-      <!-- No Printers Alert -->
       <div
         v-if="stats.printers.online === 0"
-        class="bg-red-50 border border-red-200 rounded-lg p-4"
+        class="rounded-[var(--radius-card)] border border-red-500/25 bg-red-500/10 p-4 text-red-900 dark:text-red-200"
       >
-        <div class="flex items-center">
-          <XCircleIcon class="h-5 w-5 text-red-400" />
-          <div class="ml-3">
-            <p class="text-sm font-medium text-red-800">
-              No printers are currently online
-            </p>
-            <p class="text-sm text-red-700">
-              Check printer connections and refresh the printer list.
-            </p>
+        <div class="flex items-center gap-3">
+          <XCircleIcon class="h-5 w-5" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold">No printers are currently online</p>
+            <p class="text-sm">Check printer connections and refresh the printer list.</p>
           </div>
-          <div class="ml-auto">
-            <router-link
-              to="/printers"
-              class="text-sm font-medium text-red-800 hover:text-red-900"
-            >
-              Manage printers →
-            </router-link>
-          </div>
+          <router-link class="text-sm font-semibold hover:underline" to="/printers">Manage printers</router-link>
         </div>
       </div>
     </div>

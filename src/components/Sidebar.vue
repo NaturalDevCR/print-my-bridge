@@ -11,6 +11,8 @@ import {
   XMarkIcon,
 } from "@heroicons/vue/24/outline";
 import logoUrl from "../assets/logo.svg";
+import Badge from "./ui/Badge.vue";
+import IconButton from "./ui/IconButton.vue";
 import type { NavigationItem } from "../types";
 
 interface Props {
@@ -77,43 +79,41 @@ function navigateTo(path: string) {
     class="fixed inset-0 z-40 lg:hidden"
     @click="$emit('toggle')"
   >
-    <div class="fixed inset-0 bg-gray-600/75"></div>
+    <div class="fixed inset-0 bg-black/60"></div>
   </div>
 
   <!-- Sidebar -->
   <div
     :class="[
-      'fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-0',
+      'fixed inset-y-0 left-0 z-50 flex w-64 transform flex-col border-r border-[var(--border)] bg-[var(--sidebar)] text-[var(--sidebar-text)] shadow-[var(--shadow-panel)] transition-transform duration-300 ease-in-out lg:static lg:inset-0 lg:translate-x-0',
       open ? 'translate-x-0' : '-translate-x-full',
     ]"
   >
     <!-- Sidebar header -->
-    <div class="flex items-center justify-between h-16 px-6 border-b border-gray-200">
-      <div class="flex items-center">
+    <div class="flex h-16 items-center justify-between border-b border-white/10 px-5">
+      <div class="flex min-w-0 items-center">
         <img :src="logoUrl" alt="" class="h-8 w-8" />
-        <span class="ml-2 text-xl font-semibold text-gray-900">
+        <span class="ml-2 truncate text-base font-semibold tracking-tight">
           Print My Bridge
         </span>
       </div>
-      <button
-        class="lg:hidden p-1 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100"
-        @click="$emit('toggle')"
-      >
-        <XMarkIcon class="h-6 w-6" />
-      </button>
+      <IconButton class="lg:hidden" label="Close navigation" variant="ghost" size="sm" @click="$emit('toggle')">
+        <XMarkIcon class="h-5 w-5" aria-hidden="true" />
+      </IconButton>
     </div>
 
     <!-- Navigation -->
-    <nav class="mt-6 px-3">
+    <nav class="mt-5 flex-1 px-3" aria-label="Primary navigation">
       <div class="space-y-1">
         <button
           v-for="item in navigationItems"
           :key="item.name"
+          :aria-current="isActiveRoute(item.path) ? 'page' : undefined"
           :class="[
-            'group flex items-center w-full px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-200',
+            'group flex w-full items-center rounded-[var(--radius-control)] px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
             isActiveRoute(item.path)
-              ? 'bg-blue-50 text-blue-700 border-r-2 border-blue-600'
-              : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900',
+              ? 'bg-brand-400/15 text-white'
+              : 'text-white/70 hover:bg-[rgb(255_255_255_/_0.1)] hover:text-white',
           ]"
           @click="navigateTo(item.path)"
         >
@@ -122,26 +122,24 @@ function navigateTo(path: string) {
             :class="[
               'mr-3 h-5 w-5 flex-shrink-0',
               isActiveRoute(item.path)
-                ? 'text-blue-600'
-                : 'text-gray-400 group-hover:text-gray-500',
+                ? 'text-brand-300'
+                : 'text-white/45 group-hover:text-white/75',
             ]"
+            aria-hidden="true"
           />
           {{ item.name }}
-          <span
-            v-if="item.badge"
-            class="ml-auto inline-block py-0.5 px-2 text-xs font-medium rounded-full bg-blue-100 text-blue-800"
-          >
+          <Badge v-if="item.badge" tone="brand" class="ml-auto">
             {{ item.badge }}
-          </span>
+          </Badge>
         </button>
       </div>
     </nav>
 
     <!-- Footer -->
-    <div class="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-200">
-      <div class="text-xs text-gray-500 text-center">
+    <div class="border-t border-white/10 p-4">
+      <div class="text-center text-xs text-white/55">
         <p>Print My Bridge v{{ version }}</p>
-        <p class="mt-1">Cross-platform printing solution</p>
+        <p class="mt-1">Local print bridge</p>
       </div>
     </div>
   </div>

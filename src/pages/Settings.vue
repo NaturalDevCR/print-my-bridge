@@ -8,6 +8,11 @@ import {
   CheckCircleIcon,
   ArrowPathIcon,
 } from "@heroicons/vue/24/outline";
+import Button from "../components/ui/Button.vue";
+import Card from "../components/ui/Card.vue";
+import Checkbox from "../components/ui/Checkbox.vue";
+import Modal from "../components/ui/Modal.vue";
+import Select from "../components/ui/Select.vue";
 import { useSystemStore } from "../stores/system";
 import { useToast } from "../components/ui/toast/useToast";
 import type { AppSettings } from "../types";
@@ -180,395 +185,210 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900">Settings</h1>
-        <p class="text-gray-600">Configure Print My Bridge application settings</p>
+        <h1 class="text-2xl font-semibold text-[var(--text-strong)]">Settings</h1>
+        <p class="mt-1 text-sm text-[var(--muted)]">Configure the local bridge runtime.</p>
       </div>
-      <div class="flex items-center space-x-2">
-        <button
-          class="btn-secondary flex items-center space-x-2"
-          @click="showImportModal = true"
-        >
-          <DocumentArrowUpIcon class="h-4 w-4" />
-          <span>Import</span>
-        </button>
-        <button
-          class="btn-secondary flex items-center space-x-2"
-          @click="exportConfiguration"
-        >
-          <DocumentArrowDownIcon class="h-4 w-4" />
-          <span>Export</span>
-        </button>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="secondary" @click="showImportModal = true">
+          <DocumentArrowUpIcon class="h-4 w-4" aria-hidden="true" />
+          Import
+        </Button>
+        <Button variant="secondary" @click="exportConfiguration">
+          <DocumentArrowDownIcon class="h-4 w-4" aria-hidden="true" />
+          Export
+        </Button>
       </div>
     </div>
 
-    <!-- Save Status -->
-    <div v-if="lastSaved" class="bg-green-50 border border-green-200 rounded-lg p-4">
-      <div class="flex items-center">
-        <CheckCircleIcon class="h-5 w-5 text-green-400" />
-        <div class="ml-3">
-          <p class="text-sm font-medium text-green-800">
-            Settings saved successfully
-          </p>
-          <p class="text-sm text-green-700">
-            Last saved: {{ formatDate(lastSaved) }}
-          </p>
+    <div
+      v-if="lastSaved"
+      class="rounded-[var(--radius-card)] border border-emerald-500/25 bg-emerald-500/10 p-4 text-emerald-900 dark:text-emerald-200"
+    >
+      <div class="flex items-start gap-3">
+        <CheckCircleIcon class="mt-0.5 h-5 w-5" aria-hidden="true" />
+        <div>
+          <p class="text-sm font-semibold">Settings saved successfully</p>
+          <p class="mt-1 text-sm">Last saved: {{ formatDate(lastSaved) }}</p>
         </div>
       </div>
     </div>
 
-    <!-- Settings Form -->
-    <form @submit.prevent="saveSettings" class="space-y-6">
-      <!-- Server Settings -->
-      <div class="card">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h3 class="text-lg font-medium text-gray-900">Server Settings</h3>
+    <form class="space-y-6" @submit.prevent="saveSettings">
+      <Card>
+        <div class="border-b border-[var(--border)] px-5 py-4">
+          <h2 class="text-base font-semibold text-[var(--text-strong)]">Server Settings</h2>
         </div>
-        
-        <div class="p-6 space-y-4">
-          <!-- Server Port -->
-          <div>
-            <label for="serverPort" class="block text-sm font-medium text-gray-700">
-              Server Port
-            </label>
+        <div class="space-y-4 p-5">
+          <label class="grid gap-1.5 text-sm font-medium text-[var(--text)]" for="serverPort">
+            Server Port
             <input
               id="serverPort"
               v-model.number="form.serverPort"
               type="number"
               min="1024"
               max="65535"
-              class="input-field mt-1"
+              class="h-10 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-[var(--ring)]"
             />
-            <p class="mt-1 text-xs text-gray-500">
-              Port number for the HTTP API server (1024-65535)
-            </p>
-          </div>
-          
-          <!-- Auto Start Server -->
-          <div class="flex items-center">
-            <input
-              id="autoStartServer"
-              v-model="form.autoStartServer"
-              type="checkbox"
-              class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-            />
-            <label for="autoStartServer" class="ml-2 block text-sm text-gray-900">
-              Auto-start server on application launch
-            </label>
-          </div>
+            <span class="text-xs font-normal text-[var(--muted)]">Port number for the HTTP API server.</span>
+          </label>
+          <Checkbox id="autoStartServer" v-model="form.autoStartServer" label="Auto-start server on application launch" />
         </div>
-      </div>
+      </Card>
 
-      <!-- Logging Settings -->
-      <div class="card">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h3 class="text-lg font-medium text-gray-900">Logging Settings</h3>
+      <Card>
+        <div class="border-b border-[var(--border)] px-5 py-4">
+          <h2 class="text-base font-semibold text-[var(--text-strong)]">Logging Settings</h2>
         </div>
-        
-        <div class="p-6 space-y-4">
-          <!-- Enable Logging -->
-          <div class="flex items-center">
-            <input
-                id="enableLogging"
-                v-model="form.enableLogging"
-                type="checkbox"
-                class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-              />
-            <label for="enableLogging" class="ml-2 block text-sm text-gray-900">
-              Enable application logging
-            </label>
-          </div>
-          
-          <!-- Log Level -->
-          <div v-if="form.enableLogging">
-            <label for="logLevel" class="block text-sm font-medium text-gray-700">
-              Log Level
-            </label>
-            <select
-              id="logLevel"
-              v-model="form.logLevel"
-              class="input-field mt-1"
-            >
-              <option
-                v-for="level in logLevels"
-                :key="level.value"
-                :value="level.value"
-              >
-                {{ level.label }} - {{ level.description }}
-              </option>
-            </select>
-          </div>
+        <div class="space-y-4 p-5">
+          <Checkbox id="enableLogging" v-model="form.enableLogging" label="Enable application logging" />
+          <Select v-if="form.enableLogging" id="logLevel" v-model="form.logLevel" label="Log Level">
+            <option v-for="level in logLevels" :key="level.value" :value="level.value">
+              {{ level.label }} - {{ level.description }}
+            </option>
+          </Select>
         </div>
-      </div>
+      </Card>
 
-      <!-- Application Settings -->
-      <div class="card">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h3 class="text-lg font-medium text-gray-900">Application Settings</h3>
+      <Card>
+        <div class="border-b border-[var(--border)] px-5 py-4">
+          <h2 class="text-base font-semibold text-[var(--text-strong)]">Application Settings</h2>
         </div>
-        
-        <div class="p-6 space-y-4">
-          <!-- Minimize to Tray -->
-          <div class="flex items-center">
-            <input
-                id="minimizeToTray"
-                v-model="form.minimizeToTray"
-                type="checkbox"
-                class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-              />
-            <label for="minimizeToTray" class="ml-2 block text-sm text-gray-900">
-              Minimize to system tray instead of closing
-            </label>
-          </div>
-          
-          <!-- Check for Updates -->
-          <div class="flex items-center">
-            <input
-                id="checkForUpdates"
-                v-model="form.checkForUpdates"
-                type="checkbox"
-                class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-              />
-            <label for="checkForUpdates" class="ml-2 block text-sm text-gray-900">
-              Automatically check for application updates
-            </label>
-          </div>
+        <div class="space-y-4 p-5">
+          <Checkbox id="minimizeToTray" v-model="form.minimizeToTray" label="Minimize to system tray instead of closing" />
+          <Checkbox id="checkForUpdates" v-model="form.checkForUpdates" label="Automatically check for application updates" />
         </div>
-      </div>
+      </Card>
 
-      <!-- Data Management Settings -->
-      <div class="card">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h3 class="text-lg font-medium text-gray-900">Data Management</h3>
+      <Card>
+        <div class="border-b border-[var(--border)] px-5 py-4">
+          <h2 class="text-base font-semibold text-[var(--text-strong)]">Data Management</h2>
         </div>
-        
-        <div class="p-6 space-y-4">
-          <!-- Max Job History -->
-          <div>
-            <label for="maxJobHistory" class="block text-sm font-medium text-gray-700">
-              Maximum Job History
-            </label>
+        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
+          <label class="grid gap-1.5 text-sm font-medium text-[var(--text)]" for="maxJobHistory">
+            Maximum Job History
             <input
               id="maxJobHistory"
               v-model.number="form.maxJobHistory"
               type="number"
               min="10"
               max="10000"
-              class="input-field mt-1"
+              class="h-10 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-[var(--ring)]"
             />
-            <p class="mt-1 text-xs text-gray-500">
-              Maximum number of print jobs to keep in history (10-10000)
-            </p>
-          </div>
-          
-          <!-- Token Expiration Days -->
-          <div>
-            <label for="tokenExpirationDays" class="block text-sm font-medium text-gray-700">
-              Default Token Expiration (Days)
-            </label>
+            <span class="text-xs font-normal text-[var(--muted)]">Maximum number of jobs to keep in history.</span>
+          </label>
+
+          <label class="grid gap-1.5 text-sm font-medium text-[var(--text)]" for="tokenExpirationDays">
+            Default Token Expiration (Days)
             <input
               id="tokenExpirationDays"
               v-model.number="form.tokenExpirationDays"
               type="number"
               min="1"
               max="3650"
-              class="input-field mt-1"
+              class="h-10 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-[var(--ring)]"
             />
-            <p class="mt-1 text-xs text-gray-500">
-              Default expiration period for new API tokens (1-3650 days)
-            </p>
-          </div>
+            <span class="text-xs font-normal text-[var(--muted)]">Default expiration period for new API tokens.</span>
+          </label>
         </div>
-      </div>
+      </Card>
 
-      <!-- Actions -->
-      <div class="flex items-center justify-between">
-        <div class="flex items-center space-x-4">
-          <button
-            type="submit"
-            :disabled="saving || !hasChanges"
-            class="btn-primary flex items-center space-x-2"
-          >
-            <span v-if="saving">Saving...</span>
-            <span v-else>{{ hasChanges ? 'Save Changes' : 'No Changes' }}</span>
-          </button>
-          
-          <button
-            v-if="hasChanges"
-            type="button"
-            class="btn-secondary"
-            @click="loadSettings"
-          >
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" :loading="saving" :disabled="saving || !hasChanges">
+            {{ hasChanges ? 'Save Changes' : 'No Changes' }}
+          </Button>
+          <Button v-if="hasChanges" type="button" variant="secondary" @click="loadSettings">
             Reset Form
-          </button>
+          </Button>
         </div>
-        
-        <div class="flex items-center space-x-2">
-          <button
-            v-if="systemStore.isServerRunning"
-            type="button"
-            class="btn-secondary flex items-center space-x-2"
-            @click="restartServer"
-          >
-            <ArrowPathIcon class="h-4 w-4" />
-            <span>Restart Server</span>
-          </button>
-          
-          <button
-            type="button"
-            class="text-red-600 hover:text-red-700 font-medium"
-            @click="showResetModal = true"
-          >
+
+        <div class="flex flex-wrap gap-2">
+          <Button v-if="systemStore.isServerRunning" type="button" variant="secondary" @click="restartServer">
+            <ArrowPathIcon class="h-4 w-4" aria-hidden="true" />
+            Restart Server
+          </Button>
+          <Button type="button" variant="danger" @click="showResetModal = true">
             Reset to Defaults
-          </button>
+          </Button>
         </div>
       </div>
     </form>
 
-    <!-- System Information -->
-    <div class="card">
-      <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-medium text-gray-900">System Information</h3>
+    <Card>
+      <div class="border-b border-[var(--border)] px-5 py-4">
+        <h2 class="text-base font-semibold text-[var(--text-strong)]">System Information</h2>
       </div>
-      
-      <div class="p-6">
-        <dl class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-          <div>
-            <dt class="font-medium text-gray-900">Application Version:</dt>
-            <dd class="text-gray-600">{{ version }}</dd>
+      <div class="p-5">
+        <dl class="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
+          <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+            <dt class="font-medium text-[var(--text-strong)]">Application Version</dt>
+            <dd class="mt-1 text-[var(--muted)]">{{ version }}</dd>
           </div>
-          <div>
-            <dt class="font-medium text-gray-900">Server Status:</dt>
-            <dd class="text-gray-600">
-              {{ systemStore.isServerRunning ? 'Running' : 'Stopped' }}
-            </dd>
+          <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+            <dt class="font-medium text-[var(--text-strong)]">Server Status</dt>
+            <dd class="mt-1 text-[var(--muted)]">{{ systemStore.isServerRunning ? 'Running' : 'Stopped' }}</dd>
           </div>
-          <div>
-            <dt class="font-medium text-gray-900">Server Port:</dt>
-            <dd class="text-gray-600">{{ systemStore.status.serverPort }}</dd>
+          <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+            <dt class="font-medium text-[var(--text-strong)]">Server Port</dt>
+            <dd class="mt-1 text-[var(--muted)]">{{ systemStore.status.serverPort }}</dd>
           </div>
-          <div>
-            <dt class="font-medium text-gray-900">Active Connections:</dt>
-            <dd class="text-gray-600">{{ systemStore.status.activeConnections }}</dd>
+          <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+            <dt class="font-medium text-[var(--text-strong)]">Active Connections</dt>
+            <dd class="mt-1 text-[var(--muted)]">{{ systemStore.status.activeConnections }}</dd>
           </div>
-          <div>
-            <dt class="font-medium text-gray-900">Total Print Jobs:</dt>
-            <dd class="text-gray-600">{{ systemStore.status.totalPrintJobs }}</dd>
+          <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+            <dt class="font-medium text-[var(--text-strong)]">Total Print Jobs</dt>
+            <dd class="mt-1 text-[var(--muted)]">{{ systemStore.status.totalPrintJobs }}</dd>
           </div>
-          <div>
-            <dt class="font-medium text-gray-900">Uptime:</dt>
-            <dd class="text-gray-600">{{ Math.floor(systemStore.status.uptime / 60) }} minutes</dd>
+          <div class="rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3">
+            <dt class="font-medium text-[var(--text-strong)]">Uptime</dt>
+            <dd class="mt-1 text-[var(--muted)]">{{ Math.floor(systemStore.status.uptime / 60) }} minutes</dd>
           </div>
         </dl>
       </div>
-    </div>
+    </Card>
 
-    <!-- Reset Confirmation Modal -->
-    <div
-      v-if="showResetModal"
-      class="fixed inset-0 z-50 overflow-y-auto"
-      @click="showResetModal = false"
-    >
-      <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-        <div class="fixed inset-0 bg-gray-500/75 transition-opacity"></div>
-        
-        <div
-          class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full"
-          @click.stop
-        >
-          <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-            <div class="flex items-center mb-4">
-              <ExclamationTriangleIcon class="h-8 w-8 text-red-600" />
-              <h3 class="ml-3 text-lg font-medium text-gray-900">
-                Reset to Defaults
-              </h3>
-            </div>
-            
-            <p class="text-sm text-gray-600">
-              Are you sure you want to reset all settings to their default values? 
-              This action cannot be undone and will restart the server if it's currently running.
-            </p>
-          </div>
-          
-          <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-            <button
-              :disabled="loading"
-              class="btn-primary bg-red-600 hover:bg-red-700 w-full sm:w-auto sm:ml-3"
-              @click="resetToDefaults"
-            >
-              {{ loading ? 'Resetting...' : 'Reset to Defaults' }}
-            </button>
-            <button
-              class="btn-secondary w-full sm:w-auto mt-3 sm:mt-0"
-              @click="showResetModal = false"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+    <Modal :open="showResetModal" title="Reset to Defaults" size="sm" @close="showResetModal = false">
+      <div class="flex gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-red-500/10 p-4 text-red-900 dark:text-red-200">
+        <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
+        <p class="text-sm">
+          Reset all settings to their default values? This action cannot be undone.
+        </p>
       </div>
-    </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <Button variant="secondary" @click="showResetModal = false">Cancel</Button>
+          <Button variant="danger" :loading="loading" :disabled="loading" @click="resetToDefaults">
+            Reset
+          </Button>
+        </div>
+      </template>
+    </Modal>
 
-    <!-- Import Configuration Modal -->
-    <div
-      v-if="showImportModal"
-      class="fixed inset-0 z-50 overflow-y-auto"
-      @click="showImportModal = false"
-    >
-      <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-        <div class="fixed inset-0 bg-gray-500/75 transition-opacity"></div>
-        
-        <div
-          class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full"
-          @click.stop
-        >
-          <form @submit.prevent="importConfiguration">
-            <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-              <div class="flex items-center mb-4">
-                <DocumentArrowUpIcon class="h-8 w-8 text-blue-600" />
-                <h3 class="ml-3 text-lg font-medium text-gray-900">
-                  Import Configuration
-                </h3>
-              </div>
-              
-              <div>
-                <label for="importData" class="block text-sm font-medium text-gray-700 mb-2">
-                  Configuration Data (JSON)
-                </label>
-                <textarea
-                  id="importData"
-                  v-model="importData"
-                  rows="10"
-                  class="input-field font-mono text-sm"
-                  placeholder="Paste exported configuration JSON here..."
-                ></textarea>
-                <p class="mt-1 text-xs text-gray-500">
-                  Paste the JSON configuration exported from another Print My Bridge instance.
-                </p>
-              </div>
-            </div>
-            
-            <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-              <button
-                type="submit"
-                :disabled="loading"
-                class="btn-primary w-full sm:w-auto sm:ml-3"
-              >
-                {{ loading ? 'Importing...' : 'Import Configuration' }}
-              </button>
-              <button
-                type="button"
-                class="btn-secondary w-full sm:w-auto mt-3 sm:mt-0"
-                @click="showImportModal = false"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+    <Modal :open="showImportModal" title="Import Configuration" size="lg" @close="showImportModal = false">
+      <form class="space-y-4" @submit.prevent="importConfiguration">
+        <label class="grid gap-2 text-sm font-medium text-[var(--text)]" for="importData">
+          Configuration Data (JSON)
+          <textarea
+            id="importData"
+            v-model="importData"
+            rows="10"
+            class="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-mono text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-brand-500 focus:ring-2 focus:ring-[var(--ring)]"
+            placeholder="Paste exported configuration JSON here..."
+          />
+          <span class="text-xs text-[var(--muted)]">Paste JSON exported from another Print My Bridge instance.</span>
+        </label>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <Button variant="secondary" @click="showImportModal = false">Cancel</Button>
+          <Button :loading="loading" :disabled="loading" @click="importConfiguration">
+            Import Configuration
+          </Button>
         </div>
-      </div>
-    </div>
+      </template>
+    </Modal>
   </div>
 </template>

@@ -27,8 +27,8 @@ const emit = defineEmits<{ "update:modelValue": [boolean] }>();
     >
       <span
         :class="[
-          'absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow transition',
-          modelValue ? 'left-5.5' : 'left-0.5',
+          'absolute top-0.5 h-[1.125rem] w-[1.125rem] rounded-full bg-[var(--surface)] shadow transition',
+          modelValue ? 'left-[1.375rem]' : 'left-0.5',
         ]"
       />
     </span>
