@@ -11,9 +11,13 @@ import {
   ExclamationTriangleIcon,
 } from "@heroicons/vue/24/outline";
 import { useTokenStore } from "../stores/tokens";
+import { useDialog } from "../components/ui/dialog/useDialog";
+import { useToast } from "../components/ui/toast/useToast";
 import type { Token } from "../types";
 
 const tokenStore = useTokenStore();
+const toast = useToast();
+const { confirm: confirmDialog } = useDialog();
 
 const showCreateModal = ref(false);
 const showTokenModal = ref(false);
@@ -68,12 +72,12 @@ function closeCreateModal(): void {
  */
 async function createToken(): Promise<void> {
   if (!form.value.name.trim()) {
-    alert('Please enter a token name');
+    toast.warning('Please enter a token name');
     return;
   }
   
   if (form.value.permissions.length === 0) {
-    alert('Please select at least one permission');
+    toast.warning('Please select at least one permission');
     return;
   }
   
@@ -102,7 +106,7 @@ async function createToken(): Promise<void> {
     resetForm();
   } catch (error) {
     console.error('Failed to create token:', error);
-    alert('Failed to create token. Please try again.');
+    toast.error('Failed to create token. Please try again.');
   } finally {
     loading.value = false;
   }
@@ -112,7 +116,14 @@ async function createToken(): Promise<void> {
  * Delete token
  */
 async function deleteToken(token: Token): Promise<void> {
-  if (!confirm(`Are you sure you want to delete the token "${token.name}"? This action cannot be undone.`)) {
+  const confirmed = await confirmDialog({
+    title: 'Delete token',
+    message: `Delete the token "${token.name}"? This action cannot be undone.`,
+    confirmLabel: 'Delete',
+    danger: true,
+  });
+
+  if (!confirmed) {
     return;
   }
   
@@ -127,7 +138,7 @@ async function deleteToken(token: Token): Promise<void> {
     }
   } catch (error) {
     console.error('Failed to delete token:', error);
-    alert('Failed to delete token. Please try again.');
+    toast.error('Failed to delete token. Please try again.');
   }
 }
 
@@ -135,7 +146,13 @@ async function deleteToken(token: Token): Promise<void> {
  * Regenerate token
  */
 async function regenerateToken(token: Token): Promise<void> {
-  if (!confirm(`Are you sure you want to regenerate the token "${token.name}"? The old token will become invalid.`)) {
+  const confirmed = await confirmDialog({
+    title: 'Regenerate token',
+    message: `Regenerate the token "${token.name}"? The old token will become invalid.`,
+    confirmLabel: 'Regenerate',
+  });
+
+  if (!confirmed) {
     return;
   }
   
@@ -145,7 +162,7 @@ async function regenerateToken(token: Token): Promise<void> {
     showTokenModal.value = true;
   } catch (error) {
     console.error('Failed to regenerate token:', error);
-    alert('Failed to regenerate token. Please try again.');
+    toast.error('Failed to regenerate token. Please try again.');
   }
 }
 
@@ -157,7 +174,7 @@ async function toggleTokenStatus(token: Token): Promise<void> {
     await tokenStore.toggleTokenStatus(token.id);
   } catch (error) {
     console.error('Failed to toggle token status:', error);
-    alert('Failed to update token status. Please try again.');
+    toast.error('Failed to update token status. Please try again.');
   }
 }
 
@@ -167,10 +184,10 @@ async function toggleTokenStatus(token: Token): Promise<void> {
 async function copyToClipboard(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    alert('Token copied to clipboard!');
+    toast.success('Token copied to clipboard');
   } catch (error) {
     console.error('Failed to copy to clipboard:', error);
-    alert('Failed to copy token. Please copy it manually.');
+    toast.error('Failed to copy token. Please copy it manually.');
   }
 }
 

@@ -8,8 +8,10 @@ import {
   ChevronRightIcon,
 } from "@heroicons/vue/24/outline";
 import { useSystemStore } from "../stores/system";
+import { useToast } from "../components/ui/toast/useToast";
 
 const systemStore = useSystemStore();
+const toast = useToast();
 
 const selectedEndpoint = ref<string | null>(null);
 const testToken = ref('');
@@ -181,10 +183,10 @@ function toggleEndpoint(endpointId: string): void {
 async function copyToClipboard(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    alert('Copied to clipboard!');
+    toast.success('Copied to clipboard');
   } catch (error) {
     console.error('Failed to copy to clipboard:', error);
-    alert('Failed to copy to clipboard');
+    toast.error('Failed to copy to clipboard');
   }
 }
 

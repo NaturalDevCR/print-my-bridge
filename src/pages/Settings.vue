@@ -9,9 +9,11 @@ import {
   ArrowPathIcon,
 } from "@heroicons/vue/24/outline";
 import { useSystemStore } from "../stores/system";
+import { useToast } from "../components/ui/toast/useToast";
 import type { AppSettings } from "../types";
 
 const systemStore = useSystemStore();
+const toast = useToast();
 const version = __APP_VERSION__;
 
 const loading = ref(false);
@@ -75,7 +77,7 @@ async function saveSettings(): Promise<void> {
     }
   } catch (error) {
     console.error('Failed to save settings:', error);
-    alert('Failed to save settings. Please try again.');
+    toast.error('Failed to save settings. Please try again.');
   } finally {
     saving.value = false;
   }
@@ -91,10 +93,10 @@ async function resetToDefaults(): Promise<void> {
     await systemStore.resetToDefaults();
     loadSettings();
     showResetModal.value = false;
-    alert('Settings reset to defaults successfully');
+    toast.success('Settings reset to defaults successfully');
   } catch (error) {
     console.error('Failed to reset settings:', error);
-    alert('Failed to reset settings. Please try again.');
+    toast.error('Failed to reset settings. Please try again.');
   } finally {
     loading.value = false;
   }
@@ -119,7 +121,7 @@ async function exportConfiguration(): Promise<void> {
     URL.revokeObjectURL(url);
   } catch (error) {
     console.error('Failed to export configuration:', error);
-    alert('Failed to export configuration. Please try again.');
+    toast.error('Failed to export configuration. Please try again.');
   }
 }
 
@@ -128,7 +130,7 @@ async function exportConfiguration(): Promise<void> {
  */
 async function importConfiguration(): Promise<void> {
   if (!importData.value.trim()) {
-    alert('Please paste configuration data');
+    toast.warning('Please paste configuration data');
     return;
   }
   
@@ -139,10 +141,10 @@ async function importConfiguration(): Promise<void> {
     loadSettings();
     importData.value = '';
     showImportModal.value = false;
-    alert('Configuration imported successfully');
+    toast.success('Configuration imported successfully');
   } catch (error) {
     console.error('Failed to import configuration:', error);
-    alert('Failed to import configuration. Please check the format and try again.');
+    toast.error('Failed to import configuration. Please check the format and try again.');
   } finally {
     loading.value = false;
   }
@@ -154,10 +156,10 @@ async function importConfiguration(): Promise<void> {
 async function restartServer(): Promise<void> {
   try {
     await systemStore.restartServer();
-    alert('Server restarted successfully');
+    toast.success('Server restarted successfully');
   } catch (error) {
     console.error('Failed to restart server:', error);
-    alert('Failed to restart server. Please try again.');
+    toast.error('Failed to restart server. Please try again.');
   }
 }
 

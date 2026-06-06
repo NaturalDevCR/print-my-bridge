@@ -11,9 +11,13 @@ import {
   DocumentArrowDownIcon,
 } from "@heroicons/vue/24/outline";
 import { useCorsStore } from "../stores/cors";
+import { useDialog } from "../components/ui/dialog/useDialog";
+import { useToast } from "../components/ui/toast/useToast";
 import type { CorsDomain } from "../types";
 
 const corsStore = useCorsStore();
+const toast = useToast();
+const { confirm: confirmDialog, prompt: promptDialog } = useDialog();
 
 const newDomain = ref('');
 const bulkDomains = ref('');
@@ -27,7 +31,7 @@ const loading = ref(false);
  */
 async function addDomain(): Promise<void> {
   if (!newDomain.value.trim()) {
-    alert('Please enter a domain');
+    toast.warning('Please enter a domain');
     return;
   }
   
@@ -36,7 +40,7 @@ async function addDomain(): Promise<void> {
     newDomain.value = '';
   } catch (error) {
     console.error('Failed to add domain:', error);
-    alert('Failed to add domain. Please check the format and try again.');
+    toast.error('Failed to add domain. Please check the format and try again.');
   }
 }
 
@@ -44,7 +48,14 @@ async function addDomain(): Promise<void> {
  * Remove a domain
  */
 async function removeDomain(domain: CorsDomain): Promise<void> {
-  if (!confirm(`Are you sure you want to remove "${domain.domain}"?`)) {
+  const confirmed = await confirmDialog({
+    title: 'Remove domain',
+    message: `Remove "${domain.domain}" from the CORS allowlist?`,
+    confirmLabel: 'Remove',
+    danger: true,
+  });
+
+  if (!confirmed) {
     return;
   }
   
@@ -52,7 +63,7 @@ async function removeDomain(domain: CorsDomain): Promise<void> {
     await corsStore.removeDomain(domain.id);
   } catch (error) {
     console.error('Failed to remove domain:', error);
-    alert('Failed to remove domain. Please try again.');
+    toast.error('Failed to remove domain. Please try again.');
   }
 }
 
@@ -64,7 +75,7 @@ async function toggleDomain(domain: CorsDomain): Promise<void> {
     await corsStore.toggleDomain(domain.id);
   } catch (error) {
     console.error('Failed to toggle domain:', error);
-    alert('Failed to update domain status. Please try again.');
+    toast.error('Failed to update domain status. Please try again.');
   }
 }
 
@@ -73,7 +84,7 @@ async function toggleDomain(domain: CorsDomain): Promise<void> {
  */
 async function addBulkDomains(): Promise<void> {
   if (!bulkDomains.value.trim()) {
-    alert('Please enter domains');
+    toast.warning('Please enter domains');
     return;
   }
   
@@ -83,7 +94,7 @@ async function addBulkDomains(): Promise<void> {
     .filter(d => d.length > 0);
   
   if (domains.length === 0) {
-    alert('No valid domains found');
+    toast.warning('No valid domains found');
     return;
   }
   
@@ -93,10 +104,10 @@ async function addBulkDomains(): Promise<void> {
     await corsStore.addMultipleDomains(domains);
     bulkDomains.value = '';
     showBulkModal.value = false;
-    alert(`Successfully added ${domains.length} domains`);
+    toast.success(`Successfully added ${domains.length} domains`);
   } catch (error) {
     console.error('Failed to add bulk domains:', error);
-    alert('Some domains failed to add. Please check the format and try again.');
+    toast.error('Some domains failed to add. Please check the format and try again.');
   } finally {
     loading.value = false;
   }
@@ -121,7 +132,7 @@ function exportConfiguration(): void {
     URL.revokeObjectURL(url);
   } catch (error) {
     console.error('Failed to export configuration:', error);
-    alert('Failed to export configuration. Please try again.');
+    toast.error('Failed to export configuration. Please try again.');
   }
 }
 
@@ -130,7 +141,7 @@ function exportConfiguration(): void {
  */
 async function importConfiguration(): Promise<void> {
   if (!importData.value.trim()) {
-    alert('Please paste configuration data');
+    toast.warning('Please paste configuration data');
     return;
   }
   
@@ -140,10 +151,10 @@ async function importConfiguration(): Promise<void> {
     await corsStore.importConfiguration(importData.value);
     importData.value = '';
     showImportModal.value = false;
-    alert('Configuration imported successfully');
+    toast.success('Configuration imported successfully');
   } catch (error) {
     console.error('Failed to import configuration:', error);
-    alert('Failed to import configuration. Please check the format and try again.');
+    toast.error('Failed to import configuration. Please check the format and try again.');
   } finally {
     loading.value = false;
   }
@@ -153,28 +164,45 @@ async function importConfiguration(): Promise<void> {
  * Reset to defaults
  */
 async function resetToDefaults(): Promise<void> {
-  if (!confirm('Are you sure you want to reset to default CORS configuration? This will remove all current domains.')) {
+  const confirmed = await confirmDialog({
+    title: 'Reset CORS configuration',
+    message: 'Reset to the default CORS configuration? This will remove all current domains.',
+    confirmLabel: 'Reset',
+    danger: true,
+  });
+
+  if (!confirmed) {
     return;
   }
   
   try {
     await corsStore.resetToDefaults();
-    alert('Configuration reset to defaults');
+    toast.success('Configuration reset to defaults');
   } catch (error) {
     console.error('Failed to reset configuration:', error);
-    alert('Failed to reset configuration. Please try again.');
+    toast.error('Failed to reset configuration. Please try again.');
   }
 }
 
 /**
  * Test origin against CORS policy
  */
-function testOrigin(): void {
-  const origin = prompt('Enter an origin to test (e.g., https://example.com):');
+async function testOrigin(): Promise<void> {
+  const origin = await promptDialog({
+    title: 'Test origin',
+    label: 'Origin',
+    placeholder: 'https://example.com',
+    required: true,
+    confirmLabel: 'Test',
+  });
+
   if (!origin) return;
   
   const allowed = corsStore.isOriginAllowed(origin);
-  alert(`Origin "${origin}" is ${allowed ? 'ALLOWED' : 'BLOCKED'} by current CORS policy.`);
+  toast.push({
+    type: allowed ? 'success' : 'warning',
+    message: `Origin "${origin}" is ${allowed ? 'allowed' : 'blocked'} by current CORS policy.`,
+  });
 }
 
 /**

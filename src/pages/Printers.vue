@@ -11,9 +11,11 @@ import {
 } from "@heroicons/vue/24/outline";
 import { StarIcon as StarSolidIcon } from "@heroicons/vue/24/solid";
 import { usePrinterStore } from "../stores/printers";
+import { useToast } from "../components/ui/toast/useToast";
 import type { Printer } from "../types";
 
 const printerStore = usePrinterStore();
+const toast = useToast();
 
 const loading = ref(false);
 const testingPrinter = ref<string | null>(null);
@@ -73,13 +75,13 @@ async function testPrinter(printer: Printer): Promise<void> {
   try {
     const success = await printerStore.testPrint(printer.id);
     if (success) {
-      alert('Test print successful!');
+      toast.success('Test print successful');
     } else {
-      alert('Test print failed. Please check printer status.');
+      toast.error('Test print failed. Please check printer status.');
     }
   } catch (error) {
     console.error('Test print failed:', error);
-    alert('Test print failed. Please check printer connection.');
+    toast.error('Test print failed. Please check printer connection.');
   } finally {
     testingPrinter.value = null;
   }
