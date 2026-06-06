@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { Printer } from "../types";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /**
  * Printer management store for handling printer operations
@@ -15,6 +16,7 @@ export const usePrinterStore = defineStore(
     const loading = ref(false);
     const error = ref<string | null>(null);
     const lastRefresh = ref<string | null>(null);
+    let printerUnlisten: UnlistenFn | null = null;
 
     // Getters
     const availablePrinters = computed(() => 
@@ -220,18 +222,23 @@ export const usePrinterStore = defineStore(
     /**
      * Start periodic printer status monitoring
      */
-    function startPrinterMonitoring(): void {
-      // Update printer status every 30 seconds
-      setInterval(updateAllPrinterStatus, 30000);
+    async function startPrinterMonitoring(): Promise<void> {
+      if (printerUnlisten) return;
+      printerUnlisten = await listen("printer://changed", () => {
+        refreshPrinters().catch((err) => {
+          error.value = err instanceof Error ? err.message : "Failed to refresh printers";
+        });
+      });
     }
 
     /**
      * Stop printer monitoring
      */
     function stopPrinterMonitoring(): void {
-      // This would clear the interval if we stored the interval ID
-      // For now, we'll just log that monitoring should be stopped
-      console.log("Printer monitoring stopped");
+      if (printerUnlisten) {
+        printerUnlisten();
+        printerUnlisten = null;
+      }
     }
 
     /**

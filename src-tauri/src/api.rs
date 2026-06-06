@@ -103,6 +103,7 @@ pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
     // Mark server as running
     info!("Setting server running state to true");
     state.set_server_running(true);
+    crate::events::emit_server_status(&state);
 
     // Verify the status was set correctly
     let status = state.get_system_status_sync()?;
@@ -125,6 +126,7 @@ pub async fn stop_server(state: &AppState) -> AppResult<()> {
 
     // Mark server as stopped
     state.set_server_running(false);
+    crate::events::emit_server_status(state);
 
     Ok(())
 }

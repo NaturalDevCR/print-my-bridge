@@ -7,6 +7,7 @@ use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
+use tauri::AppHandle;
 use tokio::sync::RwLock as AsyncRwLock;
 
 /// Shared application state
@@ -29,6 +30,9 @@ pub struct AppState {
     
     /// Default printer ID
     pub default_printer_id: Arc<RwLock<Option<String>>>,
+
+    /// Tauri app handle for event emission.
+    app_handle: Arc<once_cell::sync::OnceCell<AppHandle>>,
 }
 
 impl AppState {
@@ -43,7 +47,16 @@ impl AppState {
             server_start_time: Arc::new(RwLock::new(None)),
             active_connections: Arc::new(RwLock::new(0)),
             default_printer_id: Arc::new(RwLock::new(None)),
+            app_handle: Arc::new(once_cell::sync::OnceCell::new()),
         })
+    }
+
+    pub fn set_app_handle(&self, app_handle: AppHandle) {
+        let _ = self.app_handle.set(app_handle);
+    }
+
+    pub fn app_handle(&self) -> Option<AppHandle> {
+        self.app_handle.get().cloned()
     }
 
     fn seed_default_cors_domains(db: &Db) -> AppResult<()> {

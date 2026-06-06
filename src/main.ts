@@ -1,7 +1,6 @@
 import { createApp } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { createPinia } from "pinia";
-import piniaPluginPersistedstate from "pinia-plugin-persistedstate";
 import App from "./App.vue";
 import "./style.css";
 
@@ -32,7 +31,6 @@ const router = createRouter({
 
 // Pinia store configuration
 const pinia = createPinia();
-pinia.use(piniaPluginPersistedstate);
 
 // Create and mount app
 const app = createApp(App);

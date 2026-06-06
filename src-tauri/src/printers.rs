@@ -80,6 +80,7 @@ async fn refresh_system_printers(state: &AppState) -> AppResult<()> {
             if let Some(default_id) = resolved_default_id {
                 state.set_default_printer(default_id);
             }
+            crate::events::emit_printer_changed(state);
             
             Ok(())
         }
@@ -101,6 +102,7 @@ pub async fn set_default_printer(id: String, state: &AppState) -> AppResult<()> 
     
     state.set_default_printer(id.clone());
     info!("Set default printer to: {}", id);
+    crate::events::emit_printer_changed(state);
     
     Ok(())
 }

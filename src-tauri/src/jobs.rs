@@ -64,6 +64,7 @@ pub async fn create_print_job(
     };
 
     state.db.insert_job(&job, Some(&document_ref))?;
+    crate::events::emit_job_updated(state, &job);
 
     info!("Created print job {} for printer {}", job_id, printer_id);
 
@@ -98,6 +99,7 @@ async fn process_print_job(
         .set_job_status(&job.id, JobStatus::Printing, Some(started_at), None, None)?;
     job.status = JobStatus::Printing;
     job.started_at = Some(started_at);
+    crate::events::emit_job_updated(state, &job);
 
     info!("Starting print job: {}", job.id);
 
@@ -129,6 +131,11 @@ async fn process_print_job(
             state
                 .db
                 .set_job_progress(&job.id, 100.0, job.total_pages)?;
+            job.status = JobStatus::Completed;
+            job.progress = 100.0;
+            job.pages_printed = job.total_pages;
+            job.completed_at = Some(Utc::now());
+            crate::events::emit_job_updated(state, &job);
 
             info!("Print job {} completed successfully", job.id);
             Ok(())
@@ -142,6 +149,10 @@ async fn process_print_job(
                 Some(Utc::now()),
                 Some(e.to_string()),
             )?;
+            job.status = JobStatus::Failed;
+            job.error_message = Some(e.to_string());
+            job.completed_at = Some(Utc::now());
+            crate::events::emit_job_updated(state, &job);
             Err(e)
         }
     }
@@ -183,6 +194,9 @@ pub async fn update_job_status(id: String, status: JobStatus, state: &AppState) 
     state
         .db
         .set_job_status(&id, status.clone(), started_at, completed_at, job.error_message)?;
+    if let Some(updated) = state.db.get_job(&id)? {
+        crate::events::emit_job_updated(state, &updated);
+    }
 
     info!(
         "Job {} status updated from {:?} to {:?}",
@@ -205,6 +219,9 @@ pub async fn cancel_job(id: String, state: &AppState) -> AppResult<()> {
                 Some(Utc::now()),
                 job.error_message,
             )?;
+            if let Some(updated) = state.db.get_job(&id)? {
+                crate::events::emit_job_updated(state, &updated);
+            }
             info!("Cancelled print job: {}", id);
             Ok(())
         }
@@ -252,6 +269,7 @@ pub async fn retry_job(id: String, state: &AppState) -> AppResult<PrintJob> {
     };
 
     state.db.insert_job(&new_job, Some(&new_document_ref))?;
+    crate::events::emit_job_updated(state, &new_job);
 
     info!("Created retry job {} for original job {}", new_job_id, id);
 

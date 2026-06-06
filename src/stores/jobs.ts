@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { PrintJob, PrintRequest } from "../types";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /**
  * Print job management store for handling print operations
@@ -13,6 +14,7 @@ export const useJobStore = defineStore(
     const jobs = ref<PrintJob[]>([]);
     const loading = ref(false);
     const error = ref<string | null>(null);
+    let jobUnlisten: UnlistenFn | null = null;
 
     // Getters
     const activeJobs = computed(() => 
@@ -331,6 +333,29 @@ export const useJobStore = defineStore(
       error.value = null;
     }
 
+    function upsertJob(job: PrintJob): void {
+      const index = jobs.value.findIndex(existing => existing.id === job.id);
+      if (index === -1) {
+        jobs.value.unshift(job);
+      } else {
+        jobs.value[index] = job;
+      }
+    }
+
+    async function startJobMonitoring(): Promise<void> {
+      if (jobUnlisten) return;
+      jobUnlisten = await listen<PrintJob>("job://updated", (event) => {
+        upsertJob(event.payload);
+      });
+    }
+
+    function stopJobMonitoring(): void {
+      if (jobUnlisten) {
+        jobUnlisten();
+        jobUnlisten = null;
+      }
+    }
+
     return {
       // State
       jobs,
@@ -362,6 +387,8 @@ export const useJobStore = defineStore(
       clearOldJobs,
       exportJobHistory,
       getPrintQueue,
+      startJobMonitoring,
+      stopJobMonitoring,
       clearError,
     };
   }

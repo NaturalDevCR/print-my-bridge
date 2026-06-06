@@ -12,6 +12,7 @@ mod state;
 mod types;
 mod commands;
 mod db;
+mod events;
 
 use tauri::Manager;
 use tracing::{info, error};
@@ -36,6 +37,7 @@ async fn main() {
             std::fs::create_dir_all(&data_dir).expect("create data dir");
             let db = db::Db::open(&data_dir.join("printbridge.db")).expect("open db");
             let app_state = AppState::new(db).expect("initialize app state");
+            app_state.set_app_handle(app.handle().clone());
             app.manage(app_state.clone());
             
             info!("Application state initialized");

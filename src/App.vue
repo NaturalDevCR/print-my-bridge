@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { RouterView } from "vue-router";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { useSystemStore } from "./stores/system";
+import { useJobStore } from "./stores/jobs";
+import { usePrinterStore } from "./stores/printers";
 import Sidebar from "./components/Sidebar.vue";
 import Header from "./components/Header.vue";
 const systemStore = useSystemStore();
+const jobStore = useJobStore();
+const printerStore = usePrinterStore();
 
 const sidebarOpen = ref(false);
 
@@ -14,9 +18,19 @@ const sidebarOpen = ref(false);
 onMounted(async () => {
   try {
     await systemStore.initializeSystem();
+    await Promise.all([
+      jobStore.startJobMonitoring(),
+      printerStore.startPrinterMonitoring(),
+    ]);
   } catch (error) {
     console.error('System initialization failed; UI will still render:', error);
   }
+});
+
+onUnmounted(() => {
+  systemStore.stopStatusMonitoring();
+  jobStore.stopJobMonitoring();
+  printerStore.stopPrinterMonitoring();
 });
 
 /**

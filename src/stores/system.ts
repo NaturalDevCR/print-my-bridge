@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { SystemStatus, AppSettings } from "../types";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /**
  * System store for managing application state and settings
@@ -33,6 +34,7 @@ export const useSystemStore = defineStore(
     const initialized = ref(false);
     const loading = ref(false);
     const error = ref<string | null>(null);
+    let statusUnlisten: UnlistenFn | null = null;
 
     // Getters
     const isServerRunning = computed(() => status.value.serverRunning);
@@ -63,7 +65,7 @@ export const useSystemStore = defineStore(
           }
         }
         
-        startStatusMonitoring();
+        await startStatusMonitoring();
         await updateStatus();
         initialized.value = true;
       } catch (err) {
@@ -224,10 +226,19 @@ export const useSystemStore = defineStore(
     /**
      * Start periodic status monitoring
      */
-    function startStatusMonitoring(): void {
-      // Update status immediately, then every 5 seconds
-      updateStatus();
-      setInterval(updateStatus, 5000);
+    async function startStatusMonitoring(): Promise<void> {
+      if (statusUnlisten) return;
+      await updateStatus();
+      statusUnlisten = await listen<SystemStatus>("server://status", (event) => {
+        status.value = { ...status.value, ...event.payload };
+      });
+    }
+
+    function stopStatusMonitoring(): void {
+      if (statusUnlisten) {
+        statusUnlisten();
+        statusUnlisten = null;
+      }
     }
 
     /**
@@ -302,6 +313,7 @@ export const useSystemStore = defineStore(
       restartServer,
       updateStatus,
       startStatusMonitoring,
+      stopStatusMonitoring,
       exportConfig,
       importConfig,
       resetToDefaults,
