@@ -269,6 +269,7 @@ fn parse_document_type(s: &str) -> Option<DocumentType> {
         "html" => Some(DocumentType::Html),
         "image" => Some(DocumentType::Image),
         "text" => Some(DocumentType::Text),
+        "raw" => Some(DocumentType::Raw),
         _ => None,
     }
 }
@@ -388,6 +389,7 @@ mod tests {
         assert!(matches!(super::parse_document_type("html"), Some(DocumentType::Html)));
         assert!(matches!(super::parse_document_type("image"), Some(DocumentType::Image)));
         assert!(matches!(super::parse_document_type("text"), Some(DocumentType::Text)));
+        assert!(matches!(super::parse_document_type("raw"), Some(DocumentType::Raw)));
         assert!(super::parse_document_type("bogus").is_none());
     }
 }

@@ -153,6 +153,7 @@ fn document_type_to_str(document_type: &DocumentType) -> &'static str {
         DocumentType::Html => "html",
         DocumentType::Image => "image",
         DocumentType::Text => "text",
+        DocumentType::Raw => "raw",
     }
 }
 
@@ -162,6 +163,7 @@ fn document_type_from_str(raw: String) -> rusqlite::Result<DocumentType> {
         "html" => Ok(DocumentType::Html),
         "image" => Ok(DocumentType::Image),
         "text" => Ok(DocumentType::Text),
+        "raw" => Ok(DocumentType::Raw),
         _ => Err(rusqlite::Error::FromSqlConversionFailure(
             3,
             Type::Text,

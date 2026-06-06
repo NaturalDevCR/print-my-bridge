@@ -5,6 +5,7 @@ mod api;
 mod auth;
 mod cors;
 mod jobs;
+mod printing;
 mod printers;
 mod state;
 mod types;

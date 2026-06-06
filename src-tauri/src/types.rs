@@ -134,6 +134,7 @@ pub enum DocumentType {
     Html,
     Image,
     Text,
+    Raw,
 }
 
 /// Print job status enumeration

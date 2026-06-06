@@ -340,7 +340,7 @@ fn estimate_page_count(document_data: &[u8], document_type: &DocumentType) -> u3
             let content_length = document_data.len();
             std::cmp::max(1, (content_length / 3000) as u32)
         }
-        DocumentType::Image => 1,
+        DocumentType::Image | DocumentType::Raw => 1,
         DocumentType::Text => {
             let char_count = String::from_utf8_lossy(document_data).len();
             std::cmp::max(1, (char_count / 2500) as u32)
