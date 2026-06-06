@@ -168,6 +168,16 @@ async function restartServer(): Promise<void> {
   }
 }
 
+async function updateLaunchAtLogin(enabled: boolean): Promise<void> {
+  try {
+    await systemStore.setAutostartEnabled(enabled);
+    toast.success(enabled ? 'Launch at login enabled' : 'Launch at login disabled');
+  } catch (error) {
+    console.error('Failed to update launch at login:', error);
+    toast.error('Failed to update launch at login. Please try again.');
+  }
+}
+
 /**
  * Format date for display
  */
@@ -180,6 +190,9 @@ function formatDate(dateString: string): string {
  */
 onMounted(() => {
   loadSettings();
+  systemStore.loadAutostartEnabled().catch((error) => {
+    console.warn('Failed to load launch at login state:', error);
+  });
 });
 </script>
 
@@ -257,6 +270,13 @@ onMounted(() => {
         </div>
         <div class="space-y-4 p-5">
           <Checkbox id="minimizeToTray" v-model="form.minimizeToTray" label="Minimize to system tray instead of closing" />
+          <Checkbox
+            id="launchAtLogin"
+            :model-value="systemStore.autostartEnabled"
+            :disabled="systemStore.autostartLoading"
+            label="Launch Print My Bridge at system login"
+            @update:model-value="updateLaunchAtLogin"
+          />
           <Checkbox id="checkForUpdates" v-model="form.checkForUpdates" label="Automatically check for application updates" />
         </div>
       </Card>

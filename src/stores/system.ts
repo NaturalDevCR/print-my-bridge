@@ -33,6 +33,8 @@ export const useSystemStore = defineStore(
 
     const initialized = ref(false);
     const loading = ref(false);
+    const autostartLoading = ref(false);
+    const autostartEnabled = ref(false);
     const error = ref<string | null>(null);
     let statusUnlisten: UnlistenFn | null = null;
 
@@ -56,6 +58,9 @@ export const useSystemStore = defineStore(
       
       try {
         await loadSettings();
+        await loadAutostartEnabled().catch((autostartErr) => {
+          console.warn("Failed to load autostart preference:", autostartErr);
+        });
         
         if (settings.value.autoStartServer) {
           try {
@@ -211,6 +216,40 @@ export const useSystemStore = defineStore(
     }
 
     /**
+     * Load operating-system launch-at-login state.
+     */
+    async function loadAutostartEnabled(): Promise<void> {
+      autostartLoading.value = true;
+
+      try {
+        autostartEnabled.value = await invoke<boolean>("get_autostart_enabled");
+      } catch (err) {
+        console.warn("Failed to load autostart state:", err);
+        throw err;
+      } finally {
+        autostartLoading.value = false;
+      }
+    }
+
+    /**
+     * Enable or disable operating-system launch-at-login state.
+     */
+    async function setAutostartEnabled(enabled: boolean): Promise<void> {
+      autostartLoading.value = true;
+      error.value = null;
+
+      try {
+        autostartEnabled.value = await invoke<boolean>("set_autostart_enabled", { enabled });
+      } catch (err) {
+        error.value = err instanceof Error ? err.message : "Failed to update launch at login";
+        console.error("Failed to update autostart state:", err);
+        throw err;
+      } finally {
+        autostartLoading.value = false;
+      }
+    }
+
+    /**
      * Update system status
      */
     async function updateStatus(): Promise<void> {
@@ -297,6 +336,8 @@ export const useSystemStore = defineStore(
       settings,
       initialized,
       loading,
+      autostartLoading,
+      autostartEnabled,
       error,
       
       // Getters
@@ -311,6 +352,8 @@ export const useSystemStore = defineStore(
       startServer,
       stopServer,
       restartServer,
+      loadAutostartEnabled,
+      setAutostartEnabled,
       updateStatus,
       startStatusMonitoring,
       stopStatusMonitoring,

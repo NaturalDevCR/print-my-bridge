@@ -8,7 +8,8 @@ use crate::printers;
 use crate::state::AppState;
 use crate::types::*;
 use std::collections::HashMap;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_autostart::ManagerExt;
 use tracing::{error, info};
 
 /// Un token sobrevive a reset_to_defaults si concede permiso admin.
@@ -104,6 +105,28 @@ pub async fn restart_server(state: State<'_, AppState>) -> Result<(), String> {
             Err(e.to_string())
         }
     }
+}
+
+/// Check whether Print My Bridge launches at system login.
+#[tauri::command]
+pub fn get_autostart_enabled(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| e.to_string())
+}
+
+/// Enable or disable launch at system login.
+#[tauri::command]
+pub fn set_autostart_enabled(enabled: bool, app: AppHandle) -> Result<bool, String> {
+    let manager = app.autolaunch();
+
+    if enabled {
+        manager.enable().map_err(|e| e.to_string())?;
+    } else {
+        manager.disable().map_err(|e| e.to_string())?;
+    }
+
+    manager.is_enabled().map_err(|e| e.to_string())
 }
 
 // Printer Commands

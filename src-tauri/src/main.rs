@@ -43,6 +43,10 @@ async fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = dirs::data_dir()
@@ -89,6 +93,8 @@ async fn main() {
             start_server,
             stop_server,
             restart_server,
+            get_autostart_enabled,
+            set_autostart_enabled,
             // Printer commands
             get_printers,
             set_default_printer,
