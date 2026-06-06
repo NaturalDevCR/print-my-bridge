@@ -1,10 +1,10 @@
 //! Print job management and queue operations
 
-use crate::printers::print_document;
 use crate::state::AppState;
 use crate::types::*;
 use chrono::Utc;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use tracing::{error, info};
 use uuid::Uuid;
 
@@ -14,12 +14,17 @@ pub async fn create_print_job(
     token_id: Option<String>,
     state: &AppState,
 ) -> AppResult<PrintJob> {
-    let printer_id = request.printer_id.clone().unwrap_or_else(|| {
-        state
-            .get_default_printer()
-            .map(|p| p.id)
-            .unwrap_or_default()
-    });
+    crate::printers::get_available_printers(state).await?;
+
+    let requested_printer_id = request
+        .printer_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty());
+    let printer_id = requested_printer_id
+        .map(ToOwned::to_owned)
+        .or_else(|| state.get_default_printer().map(|p| p.id))
+        .ok_or_else(|| AppError::Printer("No available printer found".to_string()))?;
 
     {
         let printers = state.printers.read();
@@ -32,27 +37,16 @@ pub async fn create_print_job(
         }
     }
 
-    let document_data = {
-        use base64::{engine::general_purpose, Engine as _};
-        let raw_document = if request.document_data.is_empty() {
-            request.document.as_str()
-        } else {
-            request.document_data.as_str()
-        };
-        let base64_document = raw_document
-            .split_once(',')
-            .map(|(_, encoded)| encoded)
-            .unwrap_or(raw_document);
-
-        general_purpose::STANDARD.decode(base64_document)
-    }
-    .map_err(|e| AppError::Validation(format!("Invalid base64 data: {}", e)))?;
-
-    if document_data.is_empty() {
-        return Err(AppError::Validation("Document data is empty".to_string()));
-    }
+    let raw_document = if request.document_data.is_empty() {
+        request.document.as_str()
+    } else {
+        request.document_data.as_str()
+    };
+    let document_data =
+        crate::printing::decode::decode_document(raw_document).map_err(AppError::Validation)?;
 
     let job_id = Uuid::new_v4().to_string();
+    let document_ref = write_job_blob(&job_id, &document_data)?;
     let job = PrintJob {
         id: job_id.clone(),
         token_id: token_id.unwrap_or_else(|| "unknown".to_string()),
@@ -65,21 +59,20 @@ pub async fn create_print_job(
         completed_at: None,
         error_message: None,
         pages_printed: 0,
-        total_pages: estimate_page_count(&document_data, &request.document_type),
+        total_pages: crate::printing::decode::estimate_pages(&document_data, &request.document_type),
         options: request.options.clone(),
     };
 
-    state.db.insert_job(&job, None)?;
+    state.db.insert_job(&job, Some(&document_ref))?;
 
     info!("Created print job {} for printer {}", job_id, printer_id);
 
     let state_clone = state.clone();
-    let document_data_clone = document_data.clone();
     let job_clone = job.clone();
     let spawned_job_id = job_id.clone();
 
     tokio::spawn(async move {
-        if let Err(e) = process_print_job(job_clone, document_data_clone, &state_clone).await {
+        if let Err(e) = process_print_job(job_clone, &state_clone).await {
             error!("Print job {} failed: {}", spawned_job_id, e);
             let _ = state_clone.db.set_job_status(
                 &spawned_job_id,
@@ -97,7 +90,6 @@ pub async fn create_print_job(
 /// Process a print job
 async fn process_print_job(
     mut job: PrintJob,
-    document_data: Vec<u8>,
     state: &AppState,
 ) -> AppResult<()> {
     let started_at = Utc::now();
@@ -109,7 +101,15 @@ async fn process_print_job(
 
     info!("Starting print job: {}", job.id);
 
-    match print_document(
+    let document_ref = state
+        .db
+        .get_document_ref(&job.id)?
+        .ok_or_else(|| AppError::Job("Print job document is missing".to_string()))?;
+    let document_data = std::fs::read(&document_ref).map_err(|e| {
+        AppError::Job(format!("Unable to read print job document `{document_ref}`: {e}"))
+    })?;
+
+    match crate::printers::print_document(
         &job.printer_id,
         &document_data,
         &job.document_type,
@@ -225,6 +225,16 @@ pub async fn retry_job(id: String, state: &AppState) -> AppResult<PrintJob> {
     }
 
     let new_job_id = Uuid::new_v4().to_string();
+    let original_document_ref = state
+        .db
+        .get_document_ref(&id)?
+        .ok_or_else(|| AppError::Job("Original document no longer available".to_string()))?;
+    if !Path::new(&original_document_ref).exists() {
+        return Err(AppError::Job(
+            "Original document no longer available".to_string(),
+        ));
+    }
+    let new_document_ref = copy_job_blob(&original_document_ref, &new_job_id)?;
     let new_job = PrintJob {
         id: new_job_id.clone(),
         token_id: original_job.token_id.clone(),
@@ -241,9 +251,25 @@ pub async fn retry_job(id: String, state: &AppState) -> AppResult<PrintJob> {
         options: original_job.options.clone(),
     };
 
-    state.db.insert_job(&new_job, None)?;
+    state.db.insert_job(&new_job, Some(&new_document_ref))?;
 
     info!("Created retry job {} for original job {}", new_job_id, id);
+
+    let state_clone = state.clone();
+    let job_clone = new_job.clone();
+    let spawned_job_id = new_job_id.clone();
+    tokio::spawn(async move {
+        if let Err(e) = process_print_job(job_clone, &state_clone).await {
+            error!("Retry print job {} failed: {}", spawned_job_id, e);
+            let _ = state_clone.db.set_job_status(
+                &spawned_job_id,
+                JobStatus::Failed,
+                None,
+                Some(Utc::now()),
+                Some(e.to_string()),
+            );
+        }
+    });
 
     Ok(new_job)
 }
@@ -254,7 +280,9 @@ pub async fn delete_job(id: String, state: &AppState) -> AppResult<()> {
 
     match job.status {
         JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled => {
+            let document_ref = state.db.get_document_ref(&id)?;
             state.db.delete_job(&id)?;
+            remove_job_blob(document_ref);
             info!("Deleted print job: {}", id);
             Ok(())
         }
@@ -320,32 +348,29 @@ pub async fn get_recent_jobs(state: &AppState) -> AppResult<Vec<PrintJob>> {
 /// Clean up old completed jobs
 pub async fn cleanup_old_jobs(state: &AppState, max_age_days: i64) -> AppResult<u32> {
     let cutoff = Utc::now() - chrono::Duration::days(max_age_days);
+    let document_refs: Vec<String> = state
+        .db
+        .list_jobs()?
+        .into_iter()
+        .filter(|job| {
+            job.created_at < cutoff
+                && matches!(
+                    job.status,
+                    JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled
+                )
+        })
+        .filter_map(|job| state.db.get_document_ref(&job.id).ok().flatten())
+        .collect();
     let removed_count = state.db.cleanup_jobs_older_than(cutoff)?;
+    for document_ref in document_refs {
+        remove_job_blob(Some(document_ref));
+    }
 
     if removed_count > 0 {
         info!("Cleaned up {} old print jobs", removed_count);
     }
 
     Ok(removed_count as u32)
-}
-
-/// Estimate page count from document data
-fn estimate_page_count(document_data: &[u8], document_type: &DocumentType) -> u32 {
-    match document_type {
-        DocumentType::Pdf => {
-            let size_kb = document_data.len() / 1024;
-            std::cmp::max(1, (size_kb / 50) as u32)
-        }
-        DocumentType::Html => {
-            let content_length = document_data.len();
-            std::cmp::max(1, (content_length / 3000) as u32)
-        }
-        DocumentType::Image | DocumentType::Raw => 1,
-        DocumentType::Text => {
-            let char_count = String::from_utf8_lossy(document_data).len();
-            std::cmp::max(1, (char_count / 2500) as u32)
-        }
-    }
 }
 
 /// Get active jobs (queued or printing)
@@ -384,4 +409,55 @@ pub async fn get_jobs_by_printer(printer_id: String, state: &AppState) -> AppRes
         .collect();
 
     Ok(printer_jobs)
+}
+
+#[cfg(test)]
+fn next_status_on_result(ok: bool) -> JobStatus {
+    if ok {
+        JobStatus::Completed
+    } else {
+        JobStatus::Failed
+    }
+}
+
+fn jobs_blob_dir() -> AppResult<PathBuf> {
+    let data_dir = dirs::data_dir()
+        .ok_or_else(|| AppError::Internal("Unable to resolve app data directory".to_string()))?
+        .join("print-my-bridge")
+        .join("jobs");
+    std::fs::create_dir_all(&data_dir)?;
+    Ok(data_dir)
+}
+
+fn job_blob_path(job_id: &str) -> AppResult<PathBuf> {
+    Ok(jobs_blob_dir()?.join(format!("{job_id}.bin")))
+}
+
+fn write_job_blob(job_id: &str, document_data: &[u8]) -> AppResult<String> {
+    let path = job_blob_path(job_id)?;
+    std::fs::write(&path, document_data)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn copy_job_blob(original_document_ref: &str, new_job_id: &str) -> AppResult<String> {
+    let path = job_blob_path(new_job_id)?;
+    std::fs::copy(original_document_ref, &path)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn remove_job_blob(document_ref: Option<String>) {
+    if let Some(document_ref) = document_ref {
+        let _ = std::fs::remove_file(document_ref);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_status_on_result_maps_backend_result() {
+        assert_eq!(next_status_on_result(true), JobStatus::Completed);
+        assert_eq!(next_status_on_result(false), JobStatus::Failed);
+    }
 }

@@ -46,9 +46,15 @@ fn print_file_payload(payload: &PrintPayload<'_>) -> Result<(), String> {
     let path = dir.join(format!("{}.bin", safe_file_stem(payload.job_name)));
     std::fs::write(&path, payload.data).map_err(|e| format!("Failed to write temp print file: {e}"))?;
 
+    let raw_properties = cups_option_properties(payload.options);
+    let raw_property_refs: Vec<(&str, &str)> = raw_properties
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+
     let options = PrinterJobOptions {
         name: Some(payload.job_name),
-        raw_properties: &[],
+        raw_properties: &raw_property_refs,
     };
     let result = printer
         .print_file(
@@ -60,6 +66,42 @@ fn print_file_payload(payload: &PrintPayload<'_>) -> Result<(), String> {
         .map_err(|e| format!("Print failed: {e}"));
     let _ = std::fs::remove_file(&path);
     result
+}
+
+fn cups_option_properties(options: Option<&crate::types::PrintOptions>) -> Vec<(String, String)> {
+    let mut properties = Vec::new();
+    let Some(options) = options else {
+        return properties;
+    };
+
+    if let Some(copies) = options.copies {
+        properties.push(("copies".to_string(), copies.to_string()));
+    }
+    if let Some(paper_size) = options.paper_size.as_deref() {
+        properties.push(("media".to_string(), paper_size.to_string()));
+    }
+    if let Some(duplex) = options.duplex {
+        properties.push((
+            "sides".to_string(),
+            if duplex {
+                "two-sided-long-edge".to_string()
+            } else {
+                "one-sided".to_string()
+            },
+        ));
+    }
+    if let Some(color) = options.color {
+        properties.push((
+            "ColorModel".to_string(),
+            if color {
+                "RGB".to_string()
+            } else {
+                "Gray".to_string()
+            },
+        ));
+    }
+
+    properties
 }
 
 fn safe_file_stem(input: &str) -> String {
