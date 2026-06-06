@@ -40,14 +40,15 @@ export interface PrinterCapabilities {
 
 // Print Job Types
 export type JobStatus = 'pending' | 'queued' | 'printing' | 'completed' | 'failed' | 'cancelled';
+export type DocumentType = 'pdf' | 'html' | 'image' | 'text' | 'raw';
 
 export interface PrintJob {
   id: string;
   tokenId: string;
   printerId: string;
-  documentType: 'pdf' | 'html' | 'image';
+  documentType: DocumentType;
   status: JobStatus;
-  options: {
+  options?: {
     copies?: number;
     orientation?: 'portrait' | 'landscape';
     paperSize?: string;
@@ -55,7 +56,10 @@ export interface PrintJob {
     duplex?: boolean;
   };
   progress: number;
+  pagesPrinted: number;
+  totalPages: number;
   createdAt: string;
+  startedAt?: string;
   completedAt?: string;
   errorMessage?: string;
 }
@@ -64,7 +68,8 @@ export interface PrintRequest {
   tokenId?: string;
   printerId?: string;
   document: string; // Base64 encoded or URL
-  documentType: 'pdf' | 'html' | 'image';
+  documentData?: string;
+  documentType: DocumentType;
   options?: {
     copies?: number;
     orientation?: 'portrait' | 'landscape';
@@ -78,8 +83,10 @@ export interface PrintRequest {
 export interface CorsDomain {
   id: string;
   domain: string;
+  description?: string | null;
   isActive: boolean;
   createdAt: string;
+  lastUsed?: string | null;
 }
 
 // Application Settings Types

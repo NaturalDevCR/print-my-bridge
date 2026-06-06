@@ -1,14 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { CorsDomain } from "../types";
-import { isTauri, checkIsTauri } from "../utils/tauri";
-
 import { invoke } from "@tauri-apps/api/core";
-
-// Type-safe invoke function
-type InvokeFunction = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-
-
 
 /**
  * CORS configuration store for managing allowed domains
@@ -40,15 +33,7 @@ export const useCorsStore = defineStore(
     async function loadDomains(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        console.log('Development mode: Loading mock CORS domains');
-        domains.value = [];
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         const loadedDomains = await invoke<CorsDomain[]>("get_cors_domains");
         domains.value = loadedDomains;
@@ -128,30 +113,18 @@ export const useCorsStore = defineStore(
       }
     }
 
-    /**
-     * Update domain configuration
-     */
-    async function updateDomain(id: string, newDomain: string): Promise<void> {
+    async function updateDomainDescription(id: string, description?: string): Promise<void> {
       loading.value = true;
       error.value = null;
       
       try {
-        // Validate domain format
-        if (!isValidDomain(newDomain)) {
-          throw new Error("Invalid domain format");
-        }
-        
-        // Check if domain already exists (excluding current domain)
-        if (domains.value.some(d => d.domain === newDomain && d.id !== id)) {
-          throw new Error("Domain already exists");
-        }
-        
-        await invoke("update_cors_domain", { domainId: id, description: newDomain });
-        
-        const domain = domains.value.find(d => d.id === id);
-        if (domain) {
-          domain.domain = newDomain;
-        }
+        const updatedDomain = await invoke<CorsDomain>("update_cors_domain", {
+          domainId: id,
+          description,
+        });
+
+        const index = domains.value.findIndex(d => d.id === id);
+        if (index !== -1) domains.value[index] = updatedDomain;
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to update CORS domain";
         throw err;
@@ -161,18 +134,17 @@ export const useCorsStore = defineStore(
     }
 
     /**
+     * Domain renames are modeled as remove + add because the backend command only edits metadata.
+     */
+    async function updateDomain(_id: string, _newDomain: string): Promise<void> {
+      throw new Error("Renaming CORS domains is not supported; remove and add the domain instead");
+    }
+
+    /**
      * Check if an origin is allowed by CORS policy
      */
     function isOriginAllowed(origin: string): boolean {
-      // Allow localhost and 127.0.0.1 for development
-      if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-        return true;
-      }
-      
-      // Check against active domains
-      return activeDomains.value.some(domain => {
-        return matchesDomain(origin, domain.domain);
-      });
+      return activeDomains.value.some(domain => matchesDomain(origin, domain.domain));
     }
 
     /**
@@ -205,15 +177,16 @@ export const useCorsStore = defineStore(
      * Check if origin matches domain pattern
      */
     function matchesDomain(origin: string, domainPattern: string): boolean {
-      // Extract hostname from origin
       let hostname: string;
       try {
         hostname = new URL(origin).hostname;
       } catch {
-        hostname = origin;
+        return false;
       }
+
+      hostname = hostname.toLowerCase();
+      domainPattern = domainPattern.trim().toLowerCase();
       
-      // Handle wildcard domains
       if (domainPattern.startsWith('*.')) {
         const baseDomain = domainPattern.substring(2);
         return hostname === baseDomain || hostname.endsWith('.' + baseDomain);
@@ -365,6 +338,7 @@ export const useCorsStore = defineStore(
       addDomain,
       removeDomain,
       toggleDomain,
+      updateDomainDescription,
       updateDomain,
       isOriginAllowed,
       isValidDomain,
@@ -377,11 +351,5 @@ export const useCorsStore = defineStore(
       resetToDefaults,
       clearError,
     };
-  },
-  {
-    persist: {
-      key: "print-bridge-cors",
-      storage: localStorage,
-    },
   }
 );

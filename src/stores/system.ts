@@ -1,12 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { SystemStatus, AppSettings } from "../types";
-import { isTauri, checkIsTauri } from "../utils/tauri";
-
 import { invoke } from "@tauri-apps/api/core";
-
-// Type-safe invoke function
-type InvokeFunction = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 /**
  * System store for managing application state and settings
@@ -58,45 +53,22 @@ export const useSystemStore = defineStore(
       error.value = null;
       
       try {
-        // Load settings from Tauri backend (non-blocking)
-        try {
-          await loadSettings();
-        } catch (settingsErr) {
-          console.warn('Failed to load settings, using defaults:', settingsErr);
-          // Use default settings if loading fails
-          settings.value = {
-            serverPort: 9847,
-            enableLogging: true,
-            logLevel: "info",
-            autoStartServer: false, // Don't auto-start if settings failed
-            minimizeToTray: true,
-            checkForUpdates: true,
-            maxJobHistory: 100,
-            tokenExpirationDays: 365,
-          };
-        }
+        await loadSettings();
         
-        // Start HTTP server if auto-start is enabled (non-blocking)
         if (settings.value.autoStartServer) {
           try {
             await startServer();
           } catch (serverErr) {
             console.warn('Failed to start server during initialization:', serverErr);
-            // Don't throw - let the UI render and user can start manually
           }
         }
         
-        // Start status monitoring (always safe)
         startStatusMonitoring();
-        
-        // Perform initial status update to sync with backend
         await updateStatus();
-        
         initialized.value = true;
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to initialize system";
         console.error("System initialization failed:", err);
-        // Still mark as initialized so UI can render
         initialized.value = true;
       } finally {
         loading.value = false;
@@ -109,25 +81,7 @@ export const useSystemStore = defineStore(
     async function loadSettings(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      
-      // Check if we're in Tauri environment using runtime detection
-      if (!runtimeIsTauri) {
-        settings.value = {
-          serverPort: 9847,
-          enableLogging: true,
-          logLevel: "info",
-          autoStartServer: false,
-          minimizeToTray: true,
-          checkForUpdates: true,
-          maxJobHistory: 100,
-          tokenExpirationDays: 365,
-        };
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         const loadedSettings = await invoke<AppSettings>("get_settings");
         settings.value = loadedSettings;
@@ -173,17 +127,7 @@ export const useSystemStore = defineStore(
     async function startServer(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        // Mock server start in development mode
-        console.log('Development mode: Mock server started');
-        status.value.serverRunning = true;
-        status.value.serverPort = settings.value.serverPort;
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         // Add timeout to prevent infinite loading
         const timeoutPromise = new Promise((_, reject) => {
@@ -218,17 +162,8 @@ export const useSystemStore = defineStore(
         
         error.value = errorMessage;
         console.error('Failed to start server:', err);
-        
-        // In development, simulate server running
-        if (!runtimeIsTauri) {
-          console.log('Development mode: Simulating server start');
-          status.value.serverRunning = true;
-          status.value.serverPort = settings.value.serverPort;
-        } else {
-          // Ensure server is marked as stopped on failure
-          status.value.serverRunning = false;
-          throw new Error(errorMessage);
-        }
+        status.value.serverRunning = false;
+        throw new Error(errorMessage);
       } finally {
         loading.value = false;
       }
@@ -240,16 +175,7 @@ export const useSystemStore = defineStore(
     async function stopServer(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        console.log('Development mode: Mock server stopped');
-        status.value.serverRunning = false;
-        status.value.activeConnections = 0;
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         // Add timeout for stop operation
         const timeoutPromise = new Promise((_, reject) => {
@@ -267,13 +193,7 @@ export const useSystemStore = defineStore(
         const errorMessage = err instanceof Error ? err.message : "Failed to stop server";
         error.value = errorMessage;
         console.error('Failed to stop server:', err);
-        
-        if (runtimeIsTauri) {
-          // Even if stop fails, mark as stopped to prevent UI issues
-          status.value.serverRunning = false;
-          status.value.activeConnections = 0;
-          throw new Error(errorMessage);
-        }
+        throw new Error(errorMessage);
       } finally {
         loading.value = false;
       }
@@ -292,28 +212,11 @@ export const useSystemStore = defineStore(
      * Update system status
      */
     async function updateStatus(): Promise<void> {
-      const runtimeIsTauri = checkIsTauri();
-      
-      // Force Tauri detection if invoke function is available and working
-      const forceIsTauri = typeof invoke === 'function';
-      
-      if (!runtimeIsTauri && !forceIsTauri) {
-        // Mock status update in development mode
-        status.value = {
-          ...status.value,
-          serverRunning: false,
-          activeConnections: 0,
-          totalPrintJobs: 0,
-          activePrintJobs: 0,
-          uptime: 0
-        };
-        return;
-      }
-      
       try {
         const newStatus = await invoke<SystemStatus>("get_system_status");
         status.value = { ...status.value, ...newStatus };
       } catch (err) {
+        error.value = err instanceof Error ? err.message : "Failed to update system status";
         console.warn("Failed to update system status:", err);
       }
     }
@@ -331,23 +234,12 @@ export const useSystemStore = defineStore(
      * Export configuration
      */
     async function exportConfig(): Promise<string> {
-      if (!invoke) {
-        // Mock config export in development mode
-        const config = {
-          settings: settings.value,
-          timestamp: new Date().toISOString(),
-          version: '1.0.0'
-        };
-        return JSON.stringify(config, null, 2);
-      }
-      
       try {
         return await invoke<string>("export_config");
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to export config";
         console.warn('Failed to export config:', err);
-        if (isTauri) throw err;
-        return JSON.stringify({ error: 'Export failed' });
+        throw err;
       }
     }
 
@@ -355,26 +247,13 @@ export const useSystemStore = defineStore(
      * Import configuration
      */
     async function importConfig(configData: string): Promise<void> {
-      if (!invoke) {
-        console.log('Development mode: Config imported locally');
-        try {
-          const config = JSON.parse(configData);
-          if (config.settings) {
-            settings.value = { ...settings.value, ...config.settings };
-          }
-        } catch (err) {
-          console.warn('Failed to parse config data:', err);
-        }
-        return;
-      }
-      
       try {
         await invoke("import_config", { configJson: configData });
         await loadSettings();
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to import config";
         console.warn('Failed to import config:', err);
-        if (isTauri) throw err;
+        throw err;
       }
     }
 
@@ -389,28 +268,13 @@ export const useSystemStore = defineStore(
      * Reset to default settings
      */
     async function resetToDefaults(): Promise<void> {
-      if (!invoke) {
-        console.log('Development mode: Reset to defaults');
-        settings.value = {
-          serverPort: 9847,
-          enableLogging: true,
-          logLevel: "info",
-          autoStartServer: true,
-          minimizeToTray: true,
-          checkForUpdates: true,
-          maxJobHistory: 100,
-          tokenExpirationDays: 365,
-        };
-        return;
-      }
-      
       try {
         await invoke("reset_to_defaults");
         await loadSettings();
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to reset settings";
         console.warn('Failed to reset settings:', err);
-        if (isTauri) throw err;
+        throw err;
       }
     }
 
@@ -443,11 +307,5 @@ export const useSystemStore = defineStore(
       resetToDefaults,
       clearError,
     };
-  },
-  {
-    persist: {
-      key: "print-bridge-settings",
-      storage: localStorage,
-    },
   }
 );

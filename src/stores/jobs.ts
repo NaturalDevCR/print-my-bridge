@@ -1,14 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { PrintJob, PrintRequest } from "../types";
-import { isTauri, checkIsTauri } from "../utils/tauri";
-
 import { invoke } from "@tauri-apps/api/core";
-
-// Type-safe invoke function
-type InvokeFunction = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-
-
 
 /**
  * Print job management store for handling print operations
@@ -62,15 +55,7 @@ export const useJobStore = defineStore(
     async function loadJobs(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        console.log('Development mode: Loading mock jobs');
-        jobs.value = [];
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         const loadedJobs = await invoke<PrintJob[]>("get_jobs");
         jobs.value = loadedJobs;
@@ -124,20 +109,6 @@ export const useJobStore = defineStore(
         throw new Error('Job not found');
       }
       
-      if (!invoke) {
-        console.log(`Development mode: Job ${id} status updated locally to ${status}`);
-        job.status = status;
-        if (progress !== undefined) {
-          job.progress = progress;
-        }
-        
-        // Set completion time if job is completed or failed
-        if (status === 'completed' || status === 'failed' || status === 'cancelled') {
-          job.completedAt = new Date().toISOString();
-        }
-        return;
-      }
-      
       try {
         await invoke("update_job_status", { jobId: id, status });
         
@@ -151,16 +122,9 @@ export const useJobStore = defineStore(
           job.completedAt = new Date().toISOString();
         }
       } catch (err) {
+        error.value = err instanceof Error ? err.message : "Failed to update job status";
         console.error(`Failed to update job status for ${id}:`, err);
-        if (isTauri) throw err;
-        // In development mode, still update locally
-        job.status = status;
-        if (progress !== undefined) {
-          job.progress = progress;
-        }
-        if (status === 'completed' || status === 'failed' || status === 'cancelled') {
-          job.completedAt = new Date().toISOString();
-        }
+        throw err;
       }
     }
 
@@ -199,51 +163,14 @@ export const useJobStore = defineStore(
         throw new Error('Job not found');
       }
       
-      if (!invoke) {
-        console.log(`Development mode: Job ${id} retried locally`);
-        const retriedJob: PrintJob = {
-          ...existingJob,
-          id: `mock-job-retry-${Date.now()}`,
-          status: 'pending',
-          progress: 0,
-          createdAt: new Date().toISOString(),
-          completedAt: undefined,
-          errorMessage: undefined
-        };
-        
-        jobs.value.unshift(retriedJob);
-        loading.value = false;
-        return retriedJob;
-      }
-      
       try {
         const retriedJob = await invoke<PrintJob>("retry_job", { jobId: id });
-        
-        // Replace the old job with the retried one
-        const index = jobs.value.findIndex(j => j.id === id);
-        if (index !== -1) {
-          jobs.value[index] = retriedJob;
-        }
-        
+        jobs.value.unshift(retriedJob);
         return retriedJob;
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to retry print job";
         console.warn('Failed to retry print job:', err);
-        if (isTauri) throw err;
-        
-        // Return mock retried job on error in development
-        const mockJob: PrintJob = {
-          ...existingJob,
-          id: `mock-job-retry-${Date.now()}`,
-          status: 'pending',
-          progress: 0,
-          createdAt: new Date().toISOString(),
-          completedAt: undefined,
-          errorMessage: undefined
-        };
-        
-        jobs.value.unshift(mockJob);
-        return mockJob;
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -255,23 +182,14 @@ export const useJobStore = defineStore(
     async function deleteJob(id: string): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      if (!invoke) {
-        console.log(`Development mode: Job ${id} deleted locally`);
-        jobs.value = jobs.value.filter(job => job.id !== id);
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         await invoke("delete_job", { jobId: id });
         jobs.value = jobs.value.filter(job => job.id !== id);
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to delete print job";
         console.warn('Failed to delete print job:', err);
-        if (isTauri) throw err;
-        // In development mode, still delete locally
-        jobs.value = jobs.value.filter(job => job.id !== id);
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -446,11 +364,5 @@ export const useJobStore = defineStore(
       getPrintQueue,
       clearError,
     };
-  },
-  {
-    persist: {
-      key: "print-bridge-jobs",
-      storage: localStorage,
-    },
   }
 );

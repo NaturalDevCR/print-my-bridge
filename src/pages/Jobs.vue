@@ -221,6 +221,8 @@
               <select id="documentType" v-model="createForm.documentType" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
                 <option value="pdf">PDF</option>
                 <option value="image">Image</option>
+                <option value="text">Text</option>
+                <option value="raw">Raw / ZPL / ESC-POS</option>
                 <option value="html">HTML</option>
               </select>
             </div>
@@ -295,6 +297,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useJobStore } from '../stores/jobs';
 import { usePrinterStore } from '../stores/printers';
+import type { DocumentType } from '../types';
 
 /**
  * Jobs page component for managing and monitoring print jobs
@@ -313,7 +316,7 @@ const creatingJob = ref(false);
 const selectedFileName = ref('');
 const createForm = ref({
   printerId: '',
-  documentType: 'pdf' as 'pdf' | 'html' | 'image',
+  documentType: 'pdf' as DocumentType,
   document: '',
   copies: 1,
   paperSize: 'Letter',

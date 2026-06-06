@@ -1,12 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { Printer } from "../types";
-import { isTauri, checkIsTauri } from "../utils/tauri";
-
 import { invoke } from "@tauri-apps/api/core";
-
-// Type-safe invoke function
-type InvokeFunction = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 /**
  * Printer management store for handling printer operations
@@ -44,16 +39,7 @@ export const usePrinterStore = defineStore(
     async function refreshPrinters(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        console.log('Development mode: Loading mock printers');
-        printers.value = [];
-        lastRefresh.value = new Date().toISOString();
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         const detectedPrinters = await invoke<Printer[]>("get_printers");
         printers.value = detectedPrinters;
@@ -307,11 +293,5 @@ export const usePrinterStore = defineStore(
       getPrinterStats,
       clearError,
     };
-  },
-  {
-    persist: {
-      key: "print-bridge-printers",
-      storage: localStorage,
-    },
   }
 );

@@ -1,12 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import type { Token, ValidationResult } from "../types";
-import { isTauri, checkIsTauri } from "../utils/tauri";
-
 import { invoke } from "@tauri-apps/api/core";
-
-// Type-safe invoke function
-type InvokeFunction = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 /**
  * Token management store for API authentication
@@ -41,15 +36,7 @@ export const useTokenStore = defineStore(
     async function loadTokens(): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        console.log('Development mode: Loading mock tokens');
-        tokens.value = [];
-        loading.value = false;
-        return;
-      }
-      
+
       try {
         const loadedTokens = await invoke<Token[]>("get_tokens");
         tokens.value = loadedTokens;
@@ -72,27 +59,6 @@ export const useTokenStore = defineStore(
     ): Promise<Token> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        const now = new Date();
-        const expiresDate = expiresInDays && expiresInDays > 0
-          ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000)
-          : undefined;
-        const mockToken: Token = {
-          id: Math.random().toString(36).slice(2),
-          name,
-          token: `pk_dev_${Math.random().toString(36).slice(2)}`,
-          tokenHash: `hash_${Math.random().toString(36).slice(2, 10)}`,
-          permissions,
-          createdAt: now.toISOString(),
-          expiresAt: expiresDate?.toISOString(),
-          isActive: true,
-        };
-        tokens.value.push(mockToken);
-        loading.value = false;
-        return mockToken;
-      }
 
       try {
         const newToken = await invoke<Token>("create_token", {
@@ -103,23 +69,8 @@ export const useTokenStore = defineStore(
         tokens.value.push(newToken);
         return newToken;
       } catch (err) {
-        const now = new Date();
-        const expiresDate = expiresInDays && expiresInDays > 0
-          ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000)
-          : undefined;
-        const fallbackToken: Token = {
-          id: Math.random().toString(36).slice(2),
-          name,
-          token: `pk_dev_${Math.random().toString(36).slice(2)}`,
-          tokenHash: `hash_${Math.random().toString(36).slice(2, 10)}`,
-          permissions,
-          createdAt: now.toISOString(),
-          expiresAt: expiresDate?.toISOString(),
-          isActive: true,
-        };
-        console.warn('Create token failed, using fallback in dev:', err);
-        tokens.value.push(fallbackToken);
-        return fallbackToken;
+        error.value = err instanceof Error ? err.message : "Failed to create token";
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -131,20 +82,13 @@ export const useTokenStore = defineStore(
     async function deleteToken(id: string): Promise<void> {
       loading.value = true;
       error.value = null;
-      
-      const runtimeIsTauri = checkIsTauri();
-      if (!runtimeIsTauri) {
-        tokens.value = tokens.value.filter(token => token.id !== id);
-        loading.value = false;
-        return;
-      }
 
       try {
         await invoke("delete_token", { tokenId: id });
         tokens.value = tokens.value.filter(token => token.id !== id);
       } catch (err) {
-        console.warn('Failed to delete token, performing local fallback:', err);
-        tokens.value = tokens.value.filter(token => token.id !== id);
+        error.value = err instanceof Error ? err.message : "Failed to delete token";
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -156,31 +100,13 @@ export const useTokenStore = defineStore(
     async function regenerateToken(id: string): Promise<Token> {
       loading.value = true;
       error.value = null;
-      
-      const existingToken = tokens.value.find(token => token.id === id);
-      if (!existingToken) {
-        throw new Error('Token not found');
-      }
-      
-      if (!invoke) {
-        // Create mock regenerated token in development mode
-        const regeneratedToken: Token = {
-          ...existingToken,
-          token: `pk_dev_${Math.random().toString(36).substring(2, 15)}`,
-          tokenHash: `hash_${Math.random().toString(36).substring(2, 10)}`,
-          createdAt: new Date().toISOString()
-        };
-        
-        const index = tokens.value.findIndex(token => token.id === id);
-        if (index !== -1) {
-          tokens.value[index] = regeneratedToken;
-        }
-        
-        loading.value = false;
-        return regeneratedToken;
-      }
-      
+
       try {
+        const existingToken = tokens.value.find(token => token.id === id);
+        if (!existingToken) {
+          throw new Error('Token not found');
+        }
+
         const regeneratedToken = await invoke<Token>("regenerate_token", { tokenId: id });
         
         const index = tokens.value.findIndex(token => token.id === id);
@@ -191,23 +117,7 @@ export const useTokenStore = defineStore(
         return regeneratedToken;
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to regenerate token";
-        console.warn('Failed to regenerate token:', err);
-        if (isTauri) throw err;
-        
-        // Return mock regenerated token on error in development
-        const mockToken: Token = {
-          ...existingToken,
-          token: `pk_dev_${Math.random().toString(36).substring(2, 15)}`,
-          tokenHash: `hash_${Math.random().toString(36).substring(2, 10)}`,
-          createdAt: new Date().toISOString()
-        };
-        
-        const index = tokens.value.findIndex(token => token.id === id);
-        if (index !== -1) {
-          tokens.value[index] = mockToken;
-        }
-        
-        return mockToken;
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -224,19 +134,11 @@ export const useTokenStore = defineStore(
         const token = tokens.value.find(t => t.id === id);
         if (!token) throw new Error("Token not found");
         
-        const runtimeIsTauri = checkIsTauri();
-        if (!runtimeIsTauri) {
-          token.isActive = !token.isActive;
-          loading.value = false;
-          return;
-        }
-        
         await invoke("toggle_token", { tokenId: id, isActive: !token.isActive });
         token.isActive = !token.isActive;
       } catch (err) {
-        console.warn('Failed to toggle token status, performing local fallback:', err);
-        const token = tokens.value.find(t => t.id === id);
-        if (token) token.isActive = !token.isActive;
+        error.value = err instanceof Error ? err.message : "Failed to toggle token status";
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -255,23 +157,12 @@ export const useTokenStore = defineStore(
       try {
         const token = tokens.value.find(t => t.id === id);
         if (!token) throw new Error("Token not found");
-        
-        if (!invoke) {
-          console.log('Development mode: Token permissions updated locally only');
-          token.permissions = permissions;
-          loading.value = false;
-          return;
-        }
-        
+
         await invoke("update_token_permissions", { tokenId: id, permissions });
         token.permissions = permissions;
       } catch (err) {
         error.value = err instanceof Error ? err.message : "Failed to update token permissions";
-        console.warn('Failed to update token permissions:', err);
-        if (isTauri) throw err;
-        // In development mode, still update locally
-        const token = tokens.value.find(t => t.id === id);
-        if (token) token.permissions = permissions;
+        throw err;
       } finally {
         loading.value = false;
       }
@@ -281,30 +172,11 @@ export const useTokenStore = defineStore(
      * Validate a token
      */
     async function validateToken(token: string): Promise<ValidationResult> {
-      if (!invoke) {
-        // Mock validation in development mode
-        const mockToken = tokens.value.find(t => t.token === token);
-        if (mockToken && mockToken.isActive) {
-          return {
-            valid: true,
-            permissions: mockToken.permissions,
-            expiresAt: mockToken.expiresAt
-          };
-        }
-        return {
-          valid: false,
-          permissions: [],
-        };
-      }
-      
       try {
         return await invoke<ValidationResult>("validate_token", { token });
       } catch (err) {
-        console.error("Token validation failed:", err);
-        return {
-          valid: false,
-          permissions: [],
-        };
+        error.value = err instanceof Error ? err.message : "Token validation failed";
+        throw err;
       }
     }
 
@@ -412,11 +284,5 @@ export const useTokenStore = defineStore(
       cleanupExpiredTokens,
       clearError,
     };
-  },
-  {
-    persist: {
-      key: "print-bridge-tokens",
-      storage: localStorage,
-    },
   }
 );
