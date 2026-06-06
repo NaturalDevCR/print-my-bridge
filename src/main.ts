@@ -12,7 +12,9 @@ import Tokens from "./pages/Tokens.vue";
 import Cors from "./pages/Cors.vue";
 import Docs from "./pages/Docs.vue";
 import Settings from "./pages/Settings.vue";
+import Setup from "./pages/Setup.vue";
 import { initializeTheme } from "./composables/useTheme";
+import { invoke } from "@tauri-apps/api/core";
 
 initializeTheme();
 
@@ -25,11 +27,25 @@ const routes = [
   { path: "/cors", name: "Cors", component: Cors },
   { path: "/docs", name: "Docs", component: Docs },
   { path: "/settings", name: "Settings", component: Settings },
+  { path: "/setup", name: "Setup", component: Setup },
 ];
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
+});
+
+router.beforeEach(async (to) => {
+  if (to.path === "/setup") return true;
+
+  try {
+    const isFirstRun = await invoke<boolean>("get_first_run_status");
+    if (isFirstRun) return "/setup";
+  } catch (error) {
+    console.warn("First-run route guard unavailable outside Tauri:", error);
+  }
+
+  return true;
 });
 
 // Pinia store configuration

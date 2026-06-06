@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterView } from "vue-router";
-import { ref, onMounted, onUnmounted } from "vue";
+import { computed, ref, onMounted, onUnmounted } from "vue";
+import { useRoute } from "vue-router";
 import { useSystemStore } from "./stores/system";
 import { useJobStore } from "./stores/jobs";
 import { usePrinterStore } from "./stores/printers";
@@ -14,8 +15,10 @@ import ToastHost from "./components/ui/toast/ToastHost.vue";
 const systemStore = useSystemStore();
 const jobStore = useJobStore();
 const printerStore = usePrinterStore();
+const route = useRoute();
 
 const sidebarOpen = ref(false);
+const isSetupRoute = computed(() => route.path === "/setup");
 
 /**
  * Initialize the application on mount
@@ -60,6 +63,10 @@ function toggleSidebar() {
     </div>
     
     <!-- Main App UI -->
+    <main v-else-if="isSetupRoute" class="min-h-screen w-full overflow-y-auto bg-[var(--bg)]">
+      <router-view />
+    </main>
+
     <div v-else class="flex h-screen w-full bg-[var(--bg)]">
       <!-- Sidebar -->
       <Sidebar :open="sidebarOpen" @toggle="toggleSidebar" />
