@@ -169,53 +169,6 @@ impl AppState {
         Some(stored_token.permissions)
     }
     
-    /// Check if origin is allowed by CORS policy
-    #[allow(dead_code)]
-    pub fn is_origin_allowed(&self, origin: &str) -> bool {
-        // Always allow localhost and 127.0.0.1 for development
-        if origin.contains("localhost") || origin.contains("127.0.0.1") {
-            return true;
-        }
-        
-        let domains = self.db.list_domains().unwrap_or_default();
-        
-        for domain in domains {
-            if !domain.is_active {
-                continue;
-            }
-            
-            if self.matches_domain_pattern(origin, &domain.domain) {
-                return true;
-            }
-        }
-        
-        false
-    }
-    
-    /// Check if origin matches domain pattern
-    #[allow(dead_code)]
-    fn matches_domain_pattern(&self, origin: &str, pattern: &str) -> bool {
-        // Extract hostname from origin
-        let hostname = if let Ok(url) = url::Url::parse(origin) {
-            url.host_str().unwrap_or(origin).to_string()
-        } else {
-            origin.to_string()
-        };
-        
-        // Handle wildcard patterns
-        if pattern.starts_with("*.") {
-            let base_domain = &pattern[2..];
-            return hostname == base_domain || hostname.ends_with(&format!(".{}", base_domain));
-        }
-        
-        // Handle exact match or wildcard
-        if pattern == "*" {
-            return true;
-        }
-        
-        hostname == pattern
-    }
-    
     /// Clean up expired tokens
     #[allow(dead_code)]
     pub fn cleanup_expired_tokens(&self) {

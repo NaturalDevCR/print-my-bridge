@@ -4,7 +4,7 @@ use crate::state::AppState;
 use crate::types::*;
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, Method, StatusCode},
+    http::{header, HeaderMap, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Json, Response},
     routing::{delete, get, post},
@@ -14,7 +14,7 @@ use serde_json::json;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::{error, info, warn};
 
 /// Start the HTTP API server
@@ -31,16 +31,11 @@ pub async fn start_server(port: u16, state: AppState) -> AppResult<()> {
     let cors_state = state.clone();
     let cors = CorsLayer::new()
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
-        .allow_headers(Any)
-        .allow_origin(tower_http::cors::AllowOrigin::predicate(
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+        .allow_origin(AllowOrigin::predicate(
             move |origin: &axum::http::HeaderValue, _parts: &axum::http::request::Parts| {
-                // Allow localhost for development
                 if let Ok(origin_str) = origin.to_str() {
-                    if origin_str.contains("localhost") || origin_str.contains("127.0.0.1") {
-                        return true;
-                    }
-                    // Check against configured CORS domains
-                    return cors_state.is_origin_allowed(origin_str);
+                    return crate::cors::is_origin_allowed(origin_str, &cors_state);
                 }
                 false
             },

@@ -251,15 +251,14 @@ pub async fn get_domain_stats(state: &AppState) -> AppResult<HashMap<String, u32
     Ok(stats)
 }
 
-/// Check if an origin is allowed by CORS configuration
-#[allow(dead_code)]
-pub async fn is_origin_allowed(origin: &str, state: &AppState) -> bool {
+/// Check if an origin is allowed by CORS configuration.
+pub fn is_origin_allowed(origin: &str, state: &AppState) -> bool {
     let found_domain_id = state
         .db
         .list_domains()
         .unwrap_or_default()
         .into_iter()
-        .find(|domain| domain.is_active && matches_domain_pattern(&domain.domain, origin))
+        .find(|domain| domain.is_active && origin_matches(origin, &domain.domain))
         .map(|domain| domain.id);
 
     if let Some(domain_id) = found_domain_id {
@@ -268,6 +267,40 @@ pub async fn is_origin_allowed(origin: &str, state: &AppState) -> bool {
     }
 
     false
+}
+
+/// Whether an Origin URL is allowed by a stored domain pattern.
+pub fn origin_matches(origin: &str, pattern: &str) -> bool {
+    let host = match Url::parse(origin) {
+        Ok(url) => match url.host_str() {
+            Some(host) => host.to_lowercase(),
+            None => return false,
+        },
+        Err(_) => return false,
+    };
+
+    let pattern = pattern.trim().trim_end_matches('/').to_lowercase();
+    let pattern = if pattern.starts_with("http://") || pattern.starts_with("https://") {
+        match Url::parse(&pattern) {
+            Ok(url) => match url.host_str() {
+                Some(host) => host.to_lowercase(),
+                None => return false,
+            },
+            Err(_) => return false,
+        }
+    } else {
+        pattern
+    };
+
+    if pattern == "*" {
+        return true;
+    }
+
+    if let Some(base) = pattern.strip_prefix("*.") {
+        return host == base || host.ends_with(&format!(".{base}"));
+    }
+
+    host == pattern
 }
 
 /// Normalize domain format
@@ -312,37 +345,6 @@ fn normalize_domain(domain: &str) -> AppResult<String> {
     }
 
     Ok(domain.to_string())
-}
-
-/// Check if an origin matches a domain pattern
-#[allow(dead_code)]
-fn matches_domain_pattern(pattern: &str, origin: &str) -> bool {
-    let origin_host = if let Ok(url) = Url::parse(origin) {
-        url.host_str().unwrap_or(origin).to_lowercase()
-    } else {
-        origin.to_lowercase()
-    };
-
-    let pattern = pattern.to_lowercase();
-
-    if pattern == origin_host {
-        return true;
-    }
-
-    if pattern.starts_with("*.") {
-        let suffix = &pattern[2..];
-        return origin_host.ends_with(suffix) || origin_host == suffix;
-    }
-
-    if pattern == "*" {
-        return true;
-    }
-
-    if pattern.parse::<std::net::IpAddr>().is_ok() {
-        return pattern == origin_host;
-    }
-
-    false
 }
 
 /// Validate domain list format
@@ -419,4 +421,35 @@ pub async fn update_cors_domain(
     state: &AppState,
 ) -> AppResult<CorsDomain> {
     update_domain(id, description, state).await
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::origin_matches;
+
+    #[test]
+    fn exact_host_match_ignores_scheme_and_port() {
+        assert!(origin_matches("https://app.example.com", "app.example.com"));
+        assert!(origin_matches("http://app.example.com:3000", "app.example.com"));
+    }
+
+    #[test]
+    fn wildcard_matches_base_and_subdomains_only() {
+        assert!(origin_matches("https://example.com", "*.example.com"));
+        assert!(origin_matches("https://a.example.com", "*.example.com"));
+        assert!(!origin_matches("https://badexample.com", "*.example.com"));
+    }
+
+    #[test]
+    fn loopback_hosts_are_exact_only() {
+        assert!(origin_matches("http://localhost:3000", "localhost"));
+        assert!(origin_matches("http://127.0.0.1:9847", "127.0.0.1"));
+        assert!(!origin_matches("https://localhost.evil.com", "localhost"));
+        assert!(!origin_matches("https://not127.0.0.1.evil.com", "127.0.0.1"));
+    }
+
+    #[test]
+    fn rejects_invalid_origin() {
+        assert!(!origin_matches("not a url", "example.com"));
+    }
 }
