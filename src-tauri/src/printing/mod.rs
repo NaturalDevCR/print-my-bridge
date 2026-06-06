@@ -1,4 +1,5 @@
 pub mod decode;
+pub mod html;
 mod raw;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

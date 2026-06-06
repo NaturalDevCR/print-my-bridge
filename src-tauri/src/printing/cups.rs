@@ -24,7 +24,17 @@ impl PrintBackend for CupsBackend {
             DocumentType::Raw => {
                 super::raw::submit_raw(payload.printer_system_name, payload.data, payload.job_name)
             }
-            DocumentType::Html => Err("HTML printing is not supported yet (Fase 3)".to_string()),
+            DocumentType::Html => {
+                let pdf = super::html::render_to_pdf(payload.data)?;
+                let pdf_payload = PrintPayload {
+                    printer_system_name: payload.printer_system_name,
+                    job_name: payload.job_name,
+                    data: &pdf,
+                    document_type: DocumentType::Pdf,
+                    options: payload.options,
+                };
+                print_file_payload(&pdf_payload)
+            }
             DocumentType::Pdf | DocumentType::Image | DocumentType::Text => {
                 print_file_payload(payload)
             }
