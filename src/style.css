@@ -93,16 +93,12 @@
   body {
     min-width: 320px;
     min-height: 100dvh;
-    background:
-      radial-gradient(circle at top left, color-mix(in srgb, var(--color-brand-100) 45%, transparent), transparent 32rem),
-      var(--bg);
+    background: var(--bg);
     color: var(--text);
   }
 
   .dark body {
-    background:
-      radial-gradient(circle at top left, color-mix(in srgb, var(--color-brand-900) 18%, transparent), transparent 34rem),
-      var(--bg);
+    background: var(--bg);
   }
 
   ::selection {
@@ -115,5 +111,25 @@
   select,
   textarea {
     font: inherit;
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 }

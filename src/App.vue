@@ -6,6 +6,8 @@ import { useJobStore } from "./stores/jobs";
 import { usePrinterStore } from "./stores/printers";
 import Sidebar from "./components/Sidebar.vue";
 import Header from "./components/Header.vue";
+import DialogHost from "./components/ui/dialog/DialogHost.vue";
+import ToastHost from "./components/ui/toast/ToastHost.vue";
 const systemStore = useSystemStore();
 const jobStore = useJobStore();
 const printerStore = usePrinterStore();
@@ -95,6 +97,9 @@ function toggleSidebar() {
         </main>
       </div>
     </div>
+
+    <ToastHost />
+    <DialogHost />
   </div>
 </template>
 
