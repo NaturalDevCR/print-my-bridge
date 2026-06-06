@@ -14,26 +14,39 @@ mod commands;
 mod db;
 mod events;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
+};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
-use tracing::{info, error};
-use tracing_subscriber;
+use tracing::{error, info};
+use tracing_appender::non_blocking::WorkerGuard;
+use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Registry};
 
 use state::AppState;
 use commands::*;
+use types::AppSettings;
 
 static SHOULD_EXIT: AtomicBool = AtomicBool::new(false);
+static LOG_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
 
 #[tokio::main]
 async fn main() {
-    // Initialize logging
-    tracing_subscriber::fmt::init();
+    let data_dir = app_data_dir();
+    std::fs::create_dir_all(&data_dir).expect("create data dir");
+    let db_path = data_dir.join("printbridge.db");
+    let startup_settings = load_startup_settings(&db_path);
+    init_logging(&data_dir, &startup_settings);
     
     info!("Starting Print My Bridge application");
+    let db_path_for_setup = db_path.clone();
     
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -49,12 +62,8 @@ async fn main() {
         ))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            let data_dir = dirs::data_dir()
-                .expect("no data dir")
-                .join("print-my-bridge");
-            std::fs::create_dir_all(&data_dir).expect("create data dir");
-            let db = db::Db::open(&data_dir.join("printbridge.db")).expect("open db");
+        .setup(move |app| {
+            let db = db::Db::open(&db_path_for_setup).expect("open db");
             let app_state = AppState::new(db).expect("initialize app state");
             app_state.set_app_handle(app.handle().clone());
             app.manage(app_state.clone());
@@ -239,5 +248,61 @@ fn tray_status_label(state: &AppState) -> String {
         }
         Ok(_) => "Servidor: detenido".to_string(),
         Err(_) => "Servidor: estado desconocido".to_string(),
+    }
+}
+
+fn app_data_dir() -> PathBuf {
+    dirs::data_dir()
+        .expect("no data dir")
+        .join("print-my-bridge")
+}
+
+fn load_startup_settings(db_path: &Path) -> AppSettings {
+    match db::Db::open(db_path).and_then(|db| db.get_settings()) {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("Failed to load settings for logging; using defaults: {error}");
+            AppSettings::default()
+        }
+    }
+}
+
+fn init_logging(data_dir: &Path, settings: &AppSettings) {
+    let level = if settings.enable_logging {
+        normalized_log_level(&settings.log_level)
+    } else {
+        "off"
+    };
+    let filter = EnvFilter::new(level);
+    let log_dir = data_dir.join("logs");
+    std::fs::create_dir_all(&log_dir).expect("create log dir");
+    let file_appender = tracing_appender::rolling::daily(log_dir, "print-my-bridge.log");
+    let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
+    let _ = LOG_GUARD.set(guard);
+    let file_layer = fmt::layer().with_ansi(false).with_writer(file_writer);
+
+    #[cfg(debug_assertions)]
+    {
+        let console_layer = fmt::layer().with_ansi(true);
+        Registry::default()
+            .with(filter)
+            .with(file_layer)
+            .with(console_layer)
+            .init();
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        Registry::default().with(filter).with(file_layer).init();
+    }
+}
+
+fn normalized_log_level(level: &str) -> &'static str {
+    match level {
+        "debug" => "debug",
+        "info" => "info",
+        "warn" => "warn",
+        "error" => "error",
+        _ => "info",
     }
 }
