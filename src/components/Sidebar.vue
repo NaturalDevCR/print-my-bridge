@@ -10,6 +10,7 @@ import {
   CogIcon,
   XMarkIcon,
 } from "@heroicons/vue/24/outline";
+import logoUrl from "../assets/logo.svg";
 import type { NavigationItem } from "../types";
 
 interface Props {
@@ -89,7 +90,7 @@ function navigateTo(path: string) {
     <!-- Sidebar header -->
     <div class="flex items-center justify-between h-16 px-6 border-b border-gray-200">
       <div class="flex items-center">
-        <PrinterIcon class="h-8 w-8 text-blue-600" />
+        <img :src="logoUrl" alt="" class="h-8 w-8" />
         <span class="ml-2 text-xl font-semibold text-gray-900">
           Print My Bridge
         </span>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">Print My Bridge logo</title>
+  <desc id="desc">A bridge mark with a printed page.</desc>
+  <rect width="160" height="160" rx="28" fill="#0f8f6b"/>
+  <path d="M34 100c12-26 28-39 46-39s34 13 46 39" fill="none" stroke="#ecfdf7" stroke-width="12" stroke-linecap="round"/>
+  <path d="M38 104h84" stroke="#ecfdf7" stroke-width="12" stroke-linecap="round"/>
+  <path d="M52 112v18M80 91v39M108 112v18" stroke="#ecfdf7" stroke-width="10" stroke-linecap="round"/>
+  <path d="M64 30h39l18 18v34H64z" fill="#ffffff"/>
+  <path d="M103 30v18h18" fill="#d0faea"/>
+  <path d="M75 56h34M75 68h26" stroke="#0f7258" stroke-width="6" stroke-linecap="round"/>
+</svg>
