@@ -155,13 +155,7 @@ async fn auth_middleware(
         .validate_token(auth_header)
         .ok_or(StatusCode::UNAUTHORIZED)?;
 
-    // Find token_id by hashing the token
-    let token_hash = AppState::hash_token(auth_header);
-    let token_id = state
-        .db
-        .find_token_by_hash(&token_hash)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .map(|t| t.id);
+    let token_id = state.find_token_by_value(auth_header).map(|token| token.id);
 
     // Check permissions based on endpoint
     let required_permission = if path.starts_with("/api/print") {

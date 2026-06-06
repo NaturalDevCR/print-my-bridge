@@ -3,6 +3,7 @@
 use crate::db::Db;
 use crate::types::Token;
 use rusqlite::types::Type;
+#[cfg(test)]
 use rusqlite::OptionalExtension;
 
 fn parse_permissions(raw: String) -> rusqlite::Result<Vec<String>> {
@@ -46,6 +47,7 @@ impl Db {
         })
     }
 
+    #[cfg(test)]
     pub fn find_token_by_hash(&self, hash: &str) -> rusqlite::Result<Option<Token>> {
         self.with(|c| {
             c.query_row(

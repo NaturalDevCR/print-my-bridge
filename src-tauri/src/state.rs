@@ -153,8 +153,7 @@ impl AppState {
     
     /// Validate a token and return permissions
     pub fn validate_token(&self, token: &str) -> Option<Vec<String>> {
-        let token_hash = Self::hash_token(token);
-        let stored_token = self.db.find_token_by_hash(&token_hash).ok().flatten()?;
+        let stored_token = self.find_token_by_value(token)?;
 
         if !stored_token.is_active {
             return None;
@@ -167,6 +166,16 @@ impl AppState {
         }
 
         Some(stored_token.permissions)
+    }
+
+    /// Find a token by clear value using constant-time hash comparison.
+    pub fn find_token_by_value(&self, token: &str) -> Option<Token> {
+        let token_hash = Self::hash_token(token);
+        self.db
+            .list_tokens()
+            .ok()?
+            .into_iter()
+            .find(|candidate| crate::auth::constant_time_hash_eq(&candidate.token_hash, &token_hash))
     }
     
     /// Clean up expired tokens

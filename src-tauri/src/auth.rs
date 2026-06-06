@@ -169,7 +169,11 @@ pub async fn update_token_permissions(
 /// Validate a token and return validation result
 pub async fn validate_token(token: String, state: &AppState) -> AppResult<ValidationResult> {
     let token_hash = AppState::hash_token(&token);
-    let stored = state.db.find_token_by_hash(&token_hash)?;
+    let stored = state
+        .db
+        .list_tokens()?
+        .into_iter()
+        .find(|candidate| constant_time_hash_eq(&candidate.token_hash, &token_hash));
 
     match stored {
         Some(t) if t.is_active && t.expires_at.map_or(true, |expires| Utc::now() <= expires) => {
@@ -286,6 +290,21 @@ fn validate_permissions(permissions: &[String]) -> AppResult<()> {
     Ok(())
 }
 
+pub fn constant_time_hash_eq(a: &str, b: &str) -> bool {
+    let left = a.as_bytes();
+    let right = b.as_bytes();
+    let max_len = left.len().max(right.len());
+    let mut diff = left.len() ^ right.len();
+
+    for idx in 0..max_len {
+        let a_byte = left.get(idx).copied().unwrap_or(0);
+        let b_byte = right.get(idx).copied().unwrap_or(0);
+        diff |= (a_byte ^ b_byte) as usize;
+    }
+
+    diff == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +322,12 @@ mod tests {
         assert_eq!(stored.len(), 1);
         assert!(stored[0].token.is_none());
         assert!(stored[0].permissions.iter().any(|p| p == "admin"));
+    }
+
+    #[test]
+    fn constant_time_hash_eq_matches_equality_semantics() {
+        assert!(constant_time_hash_eq("abc123", "abc123"));
+        assert!(!constant_time_hash_eq("abc123", "abc124"));
+        assert!(!constant_time_hash_eq("abc123", "abc12300"));
     }
 }
