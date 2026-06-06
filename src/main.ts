@@ -12,6 +12,9 @@ import Tokens from "./pages/Tokens.vue";
 import Cors from "./pages/Cors.vue";
 import Docs from "./pages/Docs.vue";
 import Settings from "./pages/Settings.vue";
+import { initializeTheme } from "./composables/useTheme";
+
+initializeTheme();
 
 // Router configuration
 const routes = [
