@@ -13,6 +13,7 @@ impl PrintBackend for CupsBackend {
             .map(|printer| SystemPrinter {
                 is_default: printer.is_default,
                 name: printer.name.clone(),
+                system_name: printer.system_name.clone(),
                 capabilities: default_caps(&printer.name),
             })
             .collect())

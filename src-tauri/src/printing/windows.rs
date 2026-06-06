@@ -13,6 +13,7 @@ impl PrintBackend for WindowsBackend {
             .map(|printer| SystemPrinter {
                 is_default: printer.is_default,
                 name: printer.name.clone(),
+                system_name: printer.system_name.clone(),
                 capabilities: PrinterCapabilities {
                     color: false,
                     duplex: false,

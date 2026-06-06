@@ -11,6 +11,7 @@ use crate::types::{DocumentType, PrintOptions, PrinterCapabilities};
 /// A printer discovered from the operating system.
 pub struct SystemPrinter {
     pub name: String,
+    pub system_name: String,
     pub is_default: bool,
     pub capabilities: PrinterCapabilities,
 }

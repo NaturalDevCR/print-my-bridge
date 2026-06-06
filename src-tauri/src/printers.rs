@@ -36,6 +36,8 @@ async fn refresh_system_printers(state: &AppState) -> AppResult<()> {
                         // Update existing printer
                         existing.status = sys_printer.status.clone();
                         existing.last_seen = Utc::now();
+                        existing.system_name = sys_printer.system_name.clone();
+                        existing.is_default = sys_printer.is_default;
                         existing.capabilities = sys_printer.capabilities.clone();
                     }
                     None => {
@@ -45,7 +47,7 @@ async fn refresh_system_printers(state: &AppState) -> AppResult<()> {
                             name: sys_printer.name.clone(),
                             system_name: sys_printer.system_name.clone(),
                             status: sys_printer.status.clone(),
-                            is_default: false, // Will be set separately
+                            is_default: sys_printer.is_default,
                             capabilities: sys_printer.capabilities.clone(),
                             last_seen: Utc::now(),
                         };
@@ -64,6 +66,19 @@ async fn refresh_system_printers(state: &AppState) -> AppResult<()> {
                         warn!("Printer {} is no longer available", printer.name);
                     }
                 }
+            }
+
+            let snapshot: Vec<Printer> = printers.values().cloned().collect();
+            let resolved_default_id = resolve_default(&snapshot, None).map(|printer| printer.id.clone());
+            for printer in printers.values_mut() {
+                printer.is_default = resolved_default_id
+                    .as_ref()
+                    .map(|id| id == &printer.id)
+                    .unwrap_or(false);
+            }
+            drop(printers);
+            if let Some(default_id) = resolved_default_id {
+                state.set_default_printer(default_id);
             }
             
             Ok(())
@@ -159,112 +174,62 @@ struct SystemPrinter {
     name: String,
     system_name: String,
     status: PrinterStatus,
+    is_default: bool,
     capabilities: PrinterCapabilities,
 }
 
 /// Detect printers from the system
 async fn detect_system_printers() -> AppResult<Vec<SystemPrinter>> {
-    // Use the printers crate to detect system printers
-    let system_printers = printers::get_printers();
-    let mut detected_printers = Vec::new();
-    
-    for printer in system_printers {
-        let capabilities = detect_printer_capabilities(&printer.name).await;
-        
-        let system_printer = SystemPrinter {
-            name: printer.name.clone(),
-            system_name: printer.name.clone(),
-            status: PrinterStatus::Online, // Assume online by default
-            capabilities,
-        };
-        
-        detected_printers.push(system_printer);
-    }
-    
-    Ok(detected_printers)
-}
-
-/// Detect printer capabilities
-async fn detect_printer_capabilities(printer_name: &str) -> PrinterCapabilities {
-    // This is a simplified implementation
-    // In a real implementation, you would query the printer driver for actual capabilities
-    
-    // Default capabilities - in practice, these would be detected from the printer driver
-    let mut capabilities = PrinterCapabilities {
-        color: false,
-        duplex: false,
-        paper_sizes: vec!["A4".to_string(), "Letter".to_string()],
-        max_resolution: "600x600".to_string(),
-    };
-    
-    // Simple heuristics based on printer name
-    let name_lower = printer_name.to_lowercase();
-    
-    if name_lower.contains("color") || name_lower.contains("colour") {
-        capabilities.color = true;
-    }
-    
-    if name_lower.contains("duplex") || name_lower.contains("double") {
-        capabilities.duplex = true;
-    }
-    
-    if name_lower.contains("laser") {
-        capabilities.max_resolution = "1200x1200".to_string();
-    }
-    
-    // Add more paper sizes for professional printers
-    if name_lower.contains("professional") || name_lower.contains("office") {
-        capabilities.paper_sizes.extend(vec![
-            "A3".to_string(),
-            "Legal".to_string(),
-            "Tabloid".to_string(),
-        ]);
-    }
-    
-    capabilities
+    crate::printing::backend()
+        .list_printers()
+        .map(|printers| {
+            printers
+                .into_iter()
+                .map(|printer| SystemPrinter {
+                    name: printer.name,
+                    system_name: printer.system_name,
+                    status: PrinterStatus::Online,
+                    is_default: printer.is_default,
+                    capabilities: printer.capabilities,
+                })
+                .collect()
+        })
+        .map_err(AppError::Printer)
 }
 
 /// Get real-time printer status from system
 async fn get_system_printer_status(printer_id: &str) -> AppResult<PrinterStatus> {
-    // This would typically query the system printer spooler
-    // For now, we'll return a default status
-    
-    // In a real implementation, you would:
-    // 1. Query the printer spooler service
-    // 2. Check if the printer is accepting jobs
-    // 3. Check for error conditions
-    // 4. Determine if the printer is busy
-    
-    let system_printers = printers::get_printers();
-    
-    for printer in system_printers {
-        let id = generate_printer_id(&printer.name);
-        if id == printer_id {
-            return Ok(PrinterStatus::Online); // Assume online by default
-        }
-    }
-    
-    Err(AppError::Printer("Printer not found in system".to_string()))
+    let system_printers = crate::printing::backend()
+        .list_printers()
+        .map_err(AppError::Printer)?;
+
+    let is_present = system_printers
+        .iter()
+        .any(|printer| generate_printer_id(&printer.name) == printer_id);
+
+    Ok(if is_present {
+        PrinterStatus::Online
+    } else {
+        PrinterStatus::Offline
+    })
 }
 
 /// Perform a test print
 async fn perform_test_print(printer: &Printer) -> AppResult<bool> {
-    // This is a placeholder implementation
-    // In a real implementation, you would:
-    // 1. Create a simple test document (e.g., "Test Page")
-    // 2. Send it to the printer using the system print API
-    // 3. Monitor the print job status
-    
     info!("Performing test print on: {}", printer.name);
-    
-    // Simulate test print
-    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-    
-    // For now, assume test print succeeds if printer is online
-    match printer.status {
-        PrinterStatus::Online => Ok(true),
-        _ => Ok(false),
-    }
+
+    let payload = crate::printing::PrintPayload {
+        printer_system_name: &printer.system_name,
+        job_name: "Print My Bridge test page",
+        data: b"Print My Bridge test page\n",
+        document_type: DocumentType::Text,
+        options: None,
+    };
+
+    crate::printing::backend()
+        .submit(&payload)
+        .map(|_| true)
+        .map_err(AppError::Printer)
 }
 
 /// Generate a consistent printer ID from printer name
@@ -282,9 +247,9 @@ fn generate_printer_id(printer_name: &str) -> String {
 /// Print a document to a specific printer
 pub async fn print_document(
     printer_id: &str,
-    _document_data: &[u8],
+    document_data: &[u8],
     document_type: &DocumentType,
-    _options: &Option<PrintOptions>,
+    options: &Option<PrintOptions>,
     state: &AppState,
 ) -> AppResult<()> {
     let printer = {
@@ -305,18 +270,38 @@ pub async fn print_document(
         printer.name
     );
     
-    // This is where you would implement the actual printing logic
-    // For different document types, you might:
-    // 1. For PDF: Use a PDF printing library
-    // 2. For HTML: Convert to PDF first, then print
-    // 3. For Images: Use image printing APIs
-    
-    // Placeholder implementation
-    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-    
+    let payload = crate::printing::PrintPayload {
+        printer_system_name: &printer.system_name,
+        job_name: "Print My Bridge job",
+        data: document_data,
+        document_type: document_type.clone(),
+        options: options.as_ref(),
+    };
+
+    crate::printing::backend()
+        .submit(&payload)
+        .map_err(AppError::Printer)?;
+
     info!("Document sent to printer: {}", printer.name);
-    
+
     Ok(())
+}
+
+fn resolve_default<'a>(printers: &'a [Printer], explicit: Option<&str>) -> Option<&'a Printer> {
+    if let Some(explicit_id) = explicit {
+        if let Some(printer) = printers.iter().find(|printer| printer.id == explicit_id) {
+            return Some(printer);
+        }
+    }
+
+    printers
+        .iter()
+        .find(|printer| printer.is_default && matches!(printer.status, PrinterStatus::Online))
+        .or_else(|| {
+            printers
+                .iter()
+                .find(|printer| matches!(printer.status, PrinterStatus::Online))
+        })
 }
 
 /// Get printer statistics
@@ -350,4 +335,61 @@ pub async fn get_printer_stats(state: &AppState) -> AppResult<HashMap<String, u3
     stats.insert("error".to_string(), error);
     
     Ok(stats)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn printer(id: &str, status: PrinterStatus, is_default: bool) -> Printer {
+        Printer {
+            id: id.to_string(),
+            name: format!("Printer {id}"),
+            system_name: format!("System {id}"),
+            status,
+            is_default,
+            capabilities: PrinterCapabilities {
+                color: false,
+                duplex: false,
+                paper_sizes: vec!["A4".to_string()],
+                max_resolution: "600x600".to_string(),
+            },
+            last_seen: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn resolve_default_prefers_valid_explicit_printer() {
+        let printers = vec![
+            printer("offline", PrinterStatus::Offline, true),
+            printer("online", PrinterStatus::Online, false),
+        ];
+
+        let resolved = resolve_default(&printers, Some("online")).unwrap();
+
+        assert_eq!(resolved.id, "online");
+    }
+
+    #[test]
+    fn resolve_default_uses_marked_or_first_online_printer() {
+        let marked = vec![
+            printer("first", PrinterStatus::Online, false),
+            printer("default", PrinterStatus::Online, true),
+        ];
+        assert_eq!(resolve_default(&marked, None).unwrap().id, "default");
+
+        let fallback = vec![
+            printer("offline", PrinterStatus::Offline, false),
+            printer("online", PrinterStatus::Online, false),
+        ];
+        assert_eq!(resolve_default(&fallback, None).unwrap().id, "online");
+    }
+
+    #[test]
+    fn resolve_default_returns_none_without_online_candidate() {
+        let printers = vec![printer("offline", PrinterStatus::Offline, true)];
+
+        assert!(resolve_default(&printers, None).is_none());
+        assert!(resolve_default(&printers, Some("missing")).is_none());
+    }
 }
