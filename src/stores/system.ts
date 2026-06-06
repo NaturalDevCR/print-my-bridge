@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
-import type { SystemStatus, AppSettings } from "../types";
+import type { SystemStatus, AppSettings, UpdateCheckResult } from "../types";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -35,6 +35,8 @@ export const useSystemStore = defineStore(
     const loading = ref(false);
     const autostartLoading = ref(false);
     const autostartEnabled = ref(false);
+    const updateCheckLoading = ref(false);
+    const lastUpdateCheck = ref<UpdateCheckResult | null>(null);
     const error = ref<string | null>(null);
     let statusUnlisten: UnlistenFn | null = null;
 
@@ -250,6 +252,24 @@ export const useSystemStore = defineStore(
     }
 
     /**
+     * Check for application updates through the Tauri updater plugin.
+     */
+    async function checkForAppUpdates(): Promise<UpdateCheckResult> {
+      updateCheckLoading.value = true;
+
+      try {
+        const result = await invoke<UpdateCheckResult>("check_for_app_updates");
+        lastUpdateCheck.value = result;
+        return result;
+      } catch (err) {
+        console.error("Failed to check for application updates:", err);
+        throw err;
+      } finally {
+        updateCheckLoading.value = false;
+      }
+    }
+
+    /**
      * Update system status
      */
     async function updateStatus(): Promise<void> {
@@ -338,6 +358,8 @@ export const useSystemStore = defineStore(
       loading,
       autostartLoading,
       autostartEnabled,
+      updateCheckLoading,
+      lastUpdateCheck,
       error,
       
       // Getters
@@ -354,6 +376,7 @@ export const useSystemStore = defineStore(
       restartServer,
       loadAutostartEnabled,
       setAutostartEnabled,
+      checkForAppUpdates,
       updateStatus,
       startStatusMonitoring,
       stopStatusMonitoring,

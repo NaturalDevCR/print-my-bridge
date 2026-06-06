@@ -178,6 +178,27 @@ async function updateLaunchAtLogin(enabled: boolean): Promise<void> {
   }
 }
 
+async function checkForUpdatesNow(): Promise<void> {
+  try {
+    const result = await systemStore.checkForAppUpdates();
+
+    if (!result.configured) {
+      toast.warning(result.message ?? 'Updater is not configured yet.');
+      return;
+    }
+
+    if (result.available) {
+      toast.info(`Version ${result.version} is available.`, 'Update available');
+      return;
+    }
+
+    toast.success('Print My Bridge is up to date.');
+  } catch (error) {
+    console.error('Failed to check for updates:', error);
+    toast.error('Failed to check for updates. Please try again.');
+  }
+}
+
 /**
  * Format date for display
  */
@@ -278,6 +299,21 @@ onMounted(() => {
             @update:model-value="updateLaunchAtLogin"
           />
           <Checkbox id="checkForUpdates" v-model="form.checkForUpdates" label="Automatically check for application updates" />
+          <div class="flex flex-col gap-2 rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-3 sm:flex-row sm:items-center sm:justify-between">
+            <p class="text-sm text-[var(--muted)]">
+              {{ systemStore.lastUpdateCheck?.message ?? 'No update check has run in this session.' }}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              :loading="systemStore.updateCheckLoading"
+              :disabled="systemStore.updateCheckLoading"
+              @click="checkForUpdatesNow"
+            >
+              <ArrowPathIcon class="h-4 w-4" aria-hidden="true" />
+              Check Now
+            </Button>
+          </div>
         </div>
       </Card>
 

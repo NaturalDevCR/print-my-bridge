@@ -101,6 +101,16 @@ export interface AppSettings {
   tokenExpirationDays: number;
 }
 
+export interface UpdateCheckResult {
+  configured: boolean;
+  available: boolean;
+  currentVersion: string;
+  version?: string;
+  date?: string;
+  body?: string;
+  message?: string;
+}
+
 // API Response Types
 export interface ApiResponse<T = any> {
   success: boolean;

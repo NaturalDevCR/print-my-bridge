@@ -12,10 +12,12 @@ import IconButton from "./components/ui/IconButton.vue";
 import Spinner from "./components/ui/Spinner.vue";
 import DialogHost from "./components/ui/dialog/DialogHost.vue";
 import ToastHost from "./components/ui/toast/ToastHost.vue";
+import { useToast } from "./components/ui/toast/useToast";
 const systemStore = useSystemStore();
 const jobStore = useJobStore();
 const printerStore = usePrinterStore();
 const route = useRoute();
+const toast = useToast();
 
 const sidebarOpen = ref(false);
 const isSetupRoute = computed(() => route.path === "/setup");
@@ -30,6 +32,24 @@ onMounted(async () => {
       jobStore.startJobMonitoring(),
       printerStore.startPrinterMonitoring(),
     ]);
+
+    if (systemStore.settings.checkForUpdates) {
+      systemStore
+        .checkForAppUpdates()
+        .then((updateResult) => {
+          if (updateResult.available) {
+            toast.info(
+              `Version ${updateResult.version} is available.`,
+              "Update available",
+            );
+          } else if (!updateResult.configured) {
+            console.info("Updater is not configured:", updateResult.message);
+          }
+        })
+        .catch((updateError) => {
+          console.warn("Update check failed:", updateError);
+        });
+    }
   } catch (error) {
     console.error('System initialization failed; UI will still render:', error);
   }

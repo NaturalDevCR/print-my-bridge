@@ -47,6 +47,7 @@ async fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = dirs::data_dir()
@@ -95,6 +96,7 @@ async fn main() {
             restart_server,
             get_autostart_enabled,
             set_autostart_enabled,
+            check_for_app_updates,
             // Printer commands
             get_printers,
             set_default_printer,

@@ -10,6 +10,7 @@ use crate::types::*;
 use std::collections::HashMap;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_updater::UpdaterExt;
 use tracing::{error, info};
 
 /// Un token sobrevive a reset_to_defaults si concede permiso admin.
@@ -127,6 +128,85 @@ pub fn set_autostart_enabled(enabled: bool, app: AppHandle) -> Result<bool, Stri
     }
 
     manager.is_enabled().map_err(|e| e.to_string())
+}
+
+/// Check for application updates using the configured Tauri updater.
+#[tauri::command]
+pub async fn check_for_app_updates(app: AppHandle) -> Result<UpdateCheckResult, String> {
+    let current_version = app.package_info().version.to_string();
+
+    if let Some(message) = updater_not_configured_message(&app) {
+        return Ok(UpdateCheckResult {
+            configured: false,
+            available: false,
+            current_version,
+            version: None,
+            date: None,
+            body: None,
+            message: Some(message),
+        });
+    }
+
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    match update {
+        Some(update) => Ok(UpdateCheckResult {
+            configured: true,
+            available: true,
+            current_version: update.current_version,
+            version: Some(update.version),
+            date: update.date.map(|date| date.to_string()),
+            body: update.body,
+            message: Some("A new version is available.".to_string()),
+        }),
+        None => Ok(UpdateCheckResult {
+            configured: true,
+            available: false,
+            current_version,
+            version: None,
+            date: None,
+            body: None,
+            message: Some("Print My Bridge is up to date.".to_string()),
+        }),
+    }
+}
+
+fn updater_not_configured_message(app: &AppHandle) -> Option<String> {
+    let Some(config) = app.config().plugins.0.get("updater") else {
+        return Some("Updater plugin config is missing.".to_string());
+    };
+
+    let pubkey = config
+        .get("pubkey")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .trim();
+    let endpoint_count = config
+        .get("endpoints")
+        .and_then(|value| value.as_array())
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_str())
+                .filter(|value| !value.trim().is_empty())
+                .count()
+        })
+        .unwrap_or(0);
+
+    if pubkey.is_empty() || pubkey.starts_with("REPLACE_") {
+        return Some("Updater signing public key is not configured.".to_string());
+    }
+
+    if endpoint_count == 0 {
+        return Some("Updater endpoint is not configured.".to_string());
+    }
+
+    None
 }
 
 // Printer Commands
