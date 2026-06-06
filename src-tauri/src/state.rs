@@ -70,6 +70,11 @@ impl AppState {
 
         Ok(())
     }
+
+    /// Whether the app still needs first-run setup.
+    pub fn is_first_run(&self) -> bool {
+        self.db.list_tokens().map(|tokens| tokens.is_empty()).unwrap_or(true)
+    }
     
     /// Hash a token for secure storage
     pub fn hash_token(token: &str) -> String {

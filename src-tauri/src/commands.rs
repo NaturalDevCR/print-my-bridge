@@ -27,6 +27,19 @@ pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatu
     Ok(status)
 }
 
+/// Get first-run setup status.
+#[tauri::command]
+pub async fn get_first_run_status(state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(state.is_first_run())
+}
+
+/// Complete first-run setup by creating the initial admin token.
+#[tauri::command]
+pub async fn complete_first_run(state: State<'_, AppState>) -> Result<Token, String> {
+    let (_value, token) = auth::create_initial_admin(&state.db).map_err(|e| e.to_string())?;
+    Ok(token)
+}
+
 /// Get application settings
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {

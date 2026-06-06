@@ -7,6 +7,31 @@ use std::collections::HashMap;
 use tracing::info;
 use uuid::Uuid;
 
+/// Create the initial admin token and return its clear value once.
+pub fn create_initial_admin(db: &crate::db::Db) -> AppResult<(String, Token)> {
+    if !db.list_tokens()?.is_empty() {
+        return Err(AppError::Auth(
+            "Initial admin token already exists".to_string(),
+        ));
+    }
+
+    let value = AppState::generate_token();
+    let token = Token {
+        id: Uuid::new_v4().to_string(),
+        name: "Admin".to_string(),
+        token: Some(value.clone()),
+        token_hash: AppState::hash_token(&value),
+        permissions: vec!["admin".to_string(), "print".to_string(), "query".to_string()],
+        created_at: Utc::now(),
+        expires_at: None,
+        is_active: true,
+    };
+
+    db.insert_token(&token)?;
+
+    Ok((value, token))
+}
+
 /// Get all tokens
 pub async fn get_all_tokens(state: &AppState) -> AppResult<Vec<Token>> {
     let mut token_list = state.db.list_tokens()?;
@@ -259,4 +284,24 @@ fn validate_permissions(permissions: &[String]) -> AppResult<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_run_creates_one_admin_token() {
+        let db = crate::db::Db::open_in_memory().unwrap();
+        assert!(db.list_tokens().unwrap().is_empty());
+
+        let (value, token) = create_initial_admin(&db).unwrap();
+
+        assert!(value.starts_with("pk_live_"));
+        assert_eq!(token.token.as_deref(), Some(value.as_str()));
+        let stored = db.list_tokens().unwrap();
+        assert_eq!(stored.len(), 1);
+        assert!(stored[0].token.is_none());
+        assert!(stored[0].permissions.iter().any(|p| p == "admin"));
+    }
 }

@@ -64,6 +64,8 @@ async fn main() {
         .invoke_handler(tauri::generate_handler![
             // System commands
             get_system_status,
+            get_first_run_status,
+            complete_first_run,
             get_settings,
             update_settings,
             start_server,
